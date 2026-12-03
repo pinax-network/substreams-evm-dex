@@ -101,8 +101,9 @@ make -C evm-dex build schema pack   # dex/pools, dex/swaps and evm-dex WASM; out
 ```
 
 CI runs formatting, tests, Clippy on the host and wasm32, a wasm32 check and
-rustdoc, all with warnings denied. Release spkgs will come from CI's Linux
-build: module hashes depend on the build host.
+rustdoc, all with warnings denied. Release spkgs come from CI's Linux build
+(`.github/workflows/release.yml`, on a `v<version>` tag): module hashes depend
+on the build host.
 
 ## Deploy
 
@@ -132,7 +133,7 @@ v0.5.0 today: check parity against its tables before the Token API switches.
   (formerly substreams-evm-extended). The owner's hold on its live checks
   stays in force.
 
-Next: a CI job that checks committed package hashes, a release workflow,
+Next: a CI job that checks committed package hashes,
 captured-block fixtures and the `v0.9.0` release.
 
 See [AGENTS.md](AGENTS.md) for the rules of this repository.

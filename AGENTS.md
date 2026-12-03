@@ -64,7 +64,16 @@ pull request.
 Releases are plain `v<version>` tags starting at `v0.9.0`, so the Token API
 databases (`<chain>:evm-dex@<version>`) never collide with substreams-evm's
 `evm-dex` v0.5–v0.8. The Token API live sink takes the release's spkg URL as
-`SPKG_URL`. Committed spkgs come from CI's Linux build, never a local pack.
+`SPKG_URL`. Release spkgs come from CI's Linux build, never a local pack.
+
+Pushing a `v<version>` tag on a `main` commit runs `.github/workflows/release.yml`:
+it builds every package that has a Makefile on the pinned toolchain, packs it
+with the pinned Substreams CLI, and attaches the spkgs, `SHA256SUMS` and
+`INFO.txt` (module hashes) to a draft release. Every packaged manifest must
+carry the tag's version, or the release fails. Review the draft's assets, add
+the notes, then publish it. Every pull request runs the same build without
+releasing. A new package is released once it has a Makefile, a unique package
+name and the release's version.
 
 ## Live use
 
