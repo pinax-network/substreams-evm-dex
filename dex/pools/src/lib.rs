@@ -17,8 +17,9 @@
 //! pool-creation events.
 //!
 //! [`project`] runs the extraction without the Substreams runtime, for a host
-//! program that decodes blocks itself. The `store_pools` and `map_pools`
-//! handlers exist only in the WASM build.
+//! program that decodes blocks itself. [`project_verified`] keeps only the
+//! creations it can verify, for a store that must not take a forged one. The
+//! `store_pools` and `map_pools` handlers exist only in the WASM build.
 
 mod aerodrome;
 mod balancer;
@@ -28,6 +29,7 @@ mod kyber;
 mod sunpump;
 mod traderjoe;
 mod uniswap;
+mod verify;
 
 use std::collections::HashSet;
 
@@ -39,6 +41,7 @@ use substreams::Hex;
 /// The Firehose block types [`project`] takes.
 pub use substreams_ethereum::pb::eth::v2 as eth;
 use substreams_ethereum::pb::eth::v2::{Block, CallType, Log, TransactionTrace};
+pub use verify::{project_verified, Dropped, Verification, Verified};
 
 /// A decoded pool ready to be written to the store.
 pub(crate) struct PoolEntry {
@@ -191,3 +194,6 @@ mod test_support;
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+mod verify_tests;

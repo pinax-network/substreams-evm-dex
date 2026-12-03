@@ -275,6 +275,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "dex-pool-store"
+version = "0.9.0"
+dependencies = [
+ "common",
+ "dex-pools",
+ "substreams",
+]
+
+[[package]]
 name = "dex-pools"
 version = "0.9.0"
 dependencies = [

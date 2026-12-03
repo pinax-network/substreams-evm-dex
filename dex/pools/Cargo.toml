@@ -13,7 +13,8 @@ substreams = { workspace = true }
 substreams-abis = { workspace = true }
 substreams-ethereum = { workspace = true }
 proto = { path = "../../proto" }
+# The Uniswap V4 pool id check in `project_verified`.
+tiny-keccak = { version = "2.0.2", features = ["keccak"] }
 
 [dev-dependencies]
 buffa = { workspace = true }
-tiny-keccak = { version = "2.0.2", features = ["keccak"] }
