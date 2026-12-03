@@ -3,12 +3,12 @@
 //!
 //! The store holds the `map_pool_entries` entries of `dex/pool-store` v0.9.0:
 //! each verified pool's tokens and factory, keyed by its raw address (Uniswap
-//! V4: its 32-byte pool id). Each block makes one batched `get_first` query
-//! for the keys [`dex_swaps::project`] reads ([`pool_keys`]), and [`pools`]
-//! turns the answer into the map `project` takes, as substreams-evm
-//! `dex-swaps` v0.7.0 read `evm_dex_foundational_store@v0.6.0`. The decoding
-//! is `dex-swaps`' own. The `map_events` handler exists only in the WASM
-//! build.
+//! V4: its 32-byte pool id). Each block makes one batched `get` query, at the
+//! block, for the keys [`dex_swaps::project`] reads ([`pool_keys`]), and
+//! [`pools`] turns the answer into the map `project` takes, as substreams-evm
+//! `dex-swaps` v0.7.0 read `evm_dex_foundational_store@v0.6.0` (with
+//! `get_first`; the README says why this differs). The decoding is
+//! `dex-swaps`' own. The `map_events` handler exists only in the WASM build.
 
 use std::collections::HashMap;
 
@@ -25,10 +25,18 @@ pub const POOL_TYPE_URL: &str = "type.googleapis.com/dex.foundational_store.v1.P
 
 /// The keys to query for `block`: those [`dex_swaps::project`] looks up,
 /// sorted, so the query does not depend on hash order.
-pub fn pool_keys(block: &eth::Block) -> Vec<Vec<u8>> {
+///
+/// # Errors
+///
+/// When a successful transaction has no receipt, as `project` does: the keys
+/// come from the receipts' logs.
+pub fn pool_keys(block: &eth::Block) -> Result<Vec<Vec<u8>>, Error> {
+    if block.transactions().any(|tx| tx.receipt.is_unset()) {
+        return Err(Error::msg("successful transaction has no receipt"));
+    }
     let mut keys: Vec<Vec<u8>> = dex_swaps::pool_keys(block).into_iter().collect();
     keys.sort_unstable();
-    keys
+    Ok(keys)
 }
 
 /// The pools in the store's answer to a query for `keys`, by key.
@@ -90,13 +98,14 @@ mod handler {
     use super::*;
     use substreams::store::FoundationalStore;
 
-    /// One `get_first` query per block, for every key `project` reads. The
-    /// Substreams host answers once the store has processed this block, so a
-    /// pool created in it is found, as with `store_pools`.
+    /// One `get` query per block, at this block, for every key `project`
+    /// reads. The Substreams host answers once the store has processed this
+    /// block, with the values written at or before it: a pool created in it is
+    /// found and one created later is not, as with `store_pools`.
     #[substreams::handlers::map]
     fn map_events(block: eth::Block, store: FoundationalStore) -> Result<pb::Events, Error> {
-        let keys = pool_keys(&block);
-        let answer = store.get_first(&keys);
+        let keys = pool_keys(&block)?;
+        let answer = store.get(&keys);
         dex_swaps::project(&block, &pools(keys, answer)?)
     }
 }

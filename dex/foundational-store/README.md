@@ -9,7 +9,8 @@ under [Kept from v0.8.0](#kept-from-v080); the blocks its inputs failed on
 malformed dynamic ABI data are an
 [accepted difference](../swaps/README.md#accepted-differences-from-v080) (see
 [Port from v0.8.0](#port-from-v080)). The package keeps v0.8.0's name, so a
-foundational store deployed from it is `evm_dex_foundational_store@v0.9.1`.
+foundational store deployed from it is `evm_dex_foundational_store@v0.9.0`, the
+release that first published its `map_entries` hash.
 
 `map_entries` reads the `map_events` output of eleven per-protocol packages of
 this repository, imported as local manifests, and emits

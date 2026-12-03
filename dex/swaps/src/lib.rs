@@ -182,4 +182,9 @@ mod tests;
 /// Uniswap V4 and Balancer V3 swaps and the tokens of SunPump trades. A
 /// caller that answers lookups in one batch, such as a Foundational Store
 /// query, fetches these and passes the answers to [`project`] as a map.
+///
+/// # Panics
+///
+/// When a successful transaction has no receipt, for which [`project`]
+/// returns an error instead: check the receipts first.
 pub use logs::collect_log_addresses as pool_keys;

@@ -54,7 +54,8 @@ and taking over the DEX code of `pinax-network/substreams-evm`.
   pool-store input, `dex/pools` included, stays as released in v0.9.0, and CI
   checks the hash. Item order and line numbers in `dex/swaps/src/lib.rs`,
   and the features its own build enables, also shape the released `dex_swaps`
-  WASM; add new items at the end of the file.
+  WASM; add new items at the end of the file. Crate versions in `Cargo.toml`
+  feed the WASM too, so a release leaves existing crates' versions as they are.
 
 ## Toolchain and validation
 

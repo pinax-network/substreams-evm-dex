@@ -85,8 +85,8 @@ fn answer(entries: Vec<QueriedEntry>) -> QueriedEntries {
 }
 
 /// A hosted Foundational Store fed with `map_pool_entries` for Ethereum, the
-/// first writer of a key winning, answering `get_first` as of the block it
-/// last processed.
+/// first writer of a key winning, answering `get` at the block it last
+/// processed.
 #[derive(Default)]
 struct Store(HashMap<Vec<u8>, Entry>);
 
@@ -100,7 +100,7 @@ impl Store {
         }
     }
 
-    fn get_first(&self, keys: &[Vec<u8>]) -> QueriedEntries {
+    fn get(&self, keys: &[Vec<u8>]) -> QueriedEntries {
         answer(
             keys.iter()
                 .map(|key| match self.0.get(key) {
@@ -115,8 +115,8 @@ impl Store {
     /// has processed it.
     fn map_events(&mut self, block: &Block) -> pb::Events {
         self.process(block);
-        let keys = pool_keys(block);
-        let answer = self.get_first(&keys);
+        let keys = pool_keys(block).unwrap();
+        let answer = self.get(&keys);
         dex_swaps::project(block, &pools(keys, answer).unwrap()).unwrap()
     }
 }
@@ -169,12 +169,25 @@ fn a_pool_whose_creation_the_block_does_not_prove_has_no_swaps() {
 #[test]
 fn keys_are_the_ones_project_reads_sorted() {
     let swaps = block(vec![swap(), creation(FACTORY), swap()]);
-    let keys = pool_keys(&swaps);
+    let keys = pool_keys(&swaps).unwrap();
     let mut expected: Vec<Vec<u8>> = dex_swaps::pool_keys(&swaps).into_iter().collect();
     expected.sort();
     assert_eq!(keys, expected);
     assert_eq!(keys, vec![addr(POOL), addr(FACTORY)]);
-    assert_eq!(pool_keys(&block(vec![trx(&addr(ROUTER), vec![])])), Vec::<Vec<u8>>::new());
+    assert_eq!(pool_keys(&block(vec![trx(&addr(ROUTER), vec![])])).unwrap(), Vec::<Vec<u8>>::new());
+
+    // Enough emitters that hash order is almost never sorted by chance.
+    let emitters = [0x90, 0x20, 0x70, 0x31, 0x55, 0x12, 0xee, 0x01, 0xc4, 0x3a];
+    let transfer = |emitter: u8| log(&addr(emitter), vec![topic0("Transfer(address,address,uint256)")], vec![]);
+    let keys = pool_keys(&block(vec![trx(&addr(ROUTER), emitters.map(transfer).to_vec())])).unwrap();
+    assert!(keys.windows(2).all(|pair| pair[0] < pair[1]), "{keys:?}");
+    assert_eq!(keys.len(), emitters.len());
+}
+
+#[test]
+fn a_successful_transaction_without_a_receipt_fails_the_block() {
+    let error = pool_keys(&block(vec![swap(), without_receipt(swap())])).unwrap_err().to_string();
+    assert_eq!(error, "successful transaction has no receipt");
 }
 
 #[test]
@@ -240,4 +253,9 @@ fn an_answer_the_store_does_not_give_fails_the_block() {
         .unwrap_err()
         .to_string();
     assert_eq!(error, format!("{POOL_STORE} answered 1 entries for 2 keys"));
+    let pool = Any::pack(&stored_pool(), POOL_TYPE_URL);
+    let error = pools(vec![key.clone()], answer(vec![found(entry(&key, pool)), code(ResponseCode::NotFound)]))
+        .unwrap_err()
+        .to_string();
+    assert_eq!(error, format!("{POOL_STORE} answered 2 entries for 1 keys"));
 }

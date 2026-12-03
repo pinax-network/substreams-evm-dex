@@ -7,6 +7,10 @@ substreams 0.8.0, buffa and substreams-abis v2.0.0. Its output is unchanged
 for every block v0.8.0 accepts; see the deviations below for the blocks it
 failed.
 
+[`dex/pool-store`](../pool-store/README.md) links this crate, and its hosted
+store's module hash must stay as released in v0.9.0: a change here that
+changes the pool store's WASM makes a new store.
+
 | Module | Kind | Output |
 | --- | --- | --- |
 | `store_pools` | store, `set_if_not_exists`, `proto:dex.foundational_store.v1.Pool` | key: hex pool address (lowercase, no `0x`); value: `Pool { tokens[], factory }` |

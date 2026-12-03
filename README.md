@@ -129,7 +129,9 @@ v0.5.0 today: check parity against its tables before the Token API switches.
 - **New, not ported.** `dex/pool-store` and `dex_pools::project_verified`
   ([issue #10](https://github.com/pinax-network/substreams-evm-dex/issues/10))
   keep only the pool creations a block proves; `project`, `store_pools` and
-  `map_pools` are unchanged.
+  `map_pools` are unchanged. `dex/swaps-foundational-store` reads those
+  entries from the hosted store `evm_dex_pool_store@v0.9.0`, as substreams-evm
+  `dex-swaps` v0.7.0 read its store.
 - **Questionable v0.8.0 behaviour kept for the owner to decide.** The lists
   are in [`dex/swaps`](dex/swaps/README.md#kept-from-v080) and
   [`evm-dex`](evm-dex/README.md#kept-from-v080). Examples: a Uniswap V3 swap
@@ -139,8 +141,9 @@ v0.5.0 today: check parity against its tables before the Token API switches.
   (formerly substreams-evm-extended). The owner's hold on its live checks
   stays in force.
 
-Next: a CI job that checks committed package hashes,
-captured-block fixtures and the `v0.9.0` release.
+Next: CI checks of captured-block fixtures and of every package's hash
+against its release. The release workflow checks only the pool store's
+`map_pool_entries` hash so far.
 
 See [AGENTS.md](AGENTS.md) for the rules of this repository.
 

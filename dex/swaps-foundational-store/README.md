@@ -3,7 +3,8 @@
 [`dex/swaps`](../swaps/README.md)' `map_events`, with each pool's tokens and
 factory read from a hosted Foundational Store instead of `dex-pools`'
 `store_pools`. This is how substreams-evm `dex-swaps` read pools at tag
-`evm-dex-v0.7.0` (`d91e976`), from `evm_dex_foundational_store@v0.6.0`.
+`evm-dex-v0.7.0` (`d91e976`), from `evm_dex_foundational_store@v0.6.0`, with
+the [differences](#differences-from-v070) below.
 
 `map_events(Block, foundational-store: evm_dex_pool_store@v0.9.0)` emits
 `dex.swaps.v1.Events`. The decoding is `dex_swaps::project`, unchanged; only
@@ -29,19 +30,27 @@ store endpoint), so the store must be registered under exactly this name:
 | Output module | `map_pool_entries` |
 | Value type | `dex.foundational_store.v1.Pool` |
 
+The store server labels every value it returns with the value type it is
+configured with, not the type the package wrote, so a store configured with
+another type fails every block that finds a pool. A store the tier1 cannot
+query fails no block: the Substreams host retries the query every 100 ms until
+the request ends, so the request stalls instead.
+
 The name stays `@v0.9.0` across this repository's later releases while the
 pool store's module hash is unchanged (CI checks it). A pool store with a new
 hash is a new store, with a new name and a new full-history backfill.
 
 ## The query
 
-Per block, `map_events` makes one `get_first` query for the keys
+Per block, `map_events` makes one `get` query, at the block, for the keys
 `dex_swaps::project` reads (`dex_swaps::pool_keys`: every receipt-log emitter,
 plus the pools named by Uniswap V4 and Balancer V3 swaps and the SunPump trade
-tokens), sorted. A block without logs makes no query. The Substreams host
-answers once the store has processed the block, so a pool created in the same
-block is found, as with `store_pools` (from the Substreams host code; not yet
-run against a live store).
+tokens), sorted. A block without logs makes no query, and a block with a
+successful transaction without a receipt fails, as in `dex/swaps`. The
+Substreams host answers once the store has processed the block, and the store
+answers with the value written at or before it, so a pool created in the same
+block is found and one created later is not, as with `store_pools` (from the
+Substreams host and store server code; not yet run against a live store).
 
 | Answer for a key | Effect |
 | --- | --- |
@@ -52,6 +61,26 @@ run against a live store).
 Failing the block, rather than leaving the pool out, keeps a misconfigured
 store (another package under this name, for instance) from silently dropping
 every swap.
+
+## Differences from v0.7.0
+
+substreams-evm `dex-swaps` v0.7.0 read `evm_dex_foundational_store@v0.6.0`
+the same way, one batched query per block, except:
+
+- **`get`, not `get_first`.** `get` is an exact lookup at the block on every
+  store backend. `get_first` is not. On a Badger store with time traversal
+  (the server's default) it returns the key's first value whatever the block,
+  so a backfill running behind the store can see a pool created later. On a
+  Postgres store it is a range query (`key >= $1`), whose answer can be
+  another key's value, labelled with the requested key. At the head, on a
+  Badger store, the two give the same pools.
+- **An unexpected answer fails the block.** v0.7.0 left the pool out for any
+  answer but a found `Pool` that decodes, and read a short answer only as far
+  as it went.
+- **Sorted keys.** v0.7.0 queried them in hash-set order.
+- **The store and the decoding.** The v0.6.0 store held every pool creation
+  `dex-swaps-pools` decodes, this one only those the block proves (next
+  section). The decoding is `dex/swaps`, the port of v0.8.0.
 
 ## Differences from `dex/swaps`
 
@@ -80,12 +109,14 @@ table marks as needing the stored pool depends on the store.
 
 The store's parameters are Ethereum's (the manifest's `map_pool_entries`
 params): its Uniswap V4 PoolManager, Balancer V3 Vault and PancakeSwap V3
-deployer. Another chain needs a store built with its own params, under its own
-name.
+deployer, and the manifest fixes the store's name, so this package is
+Ethereum's. Another chain needs a store built with its own params, under its
+own name, and a package that reads that name.
 
 ## Host API
 
-`pool_keys(&eth::Block) -> Vec<Vec<u8>>` gives the sorted keys to query, and
+`pool_keys(&eth::Block) -> Result<Vec<Vec<u8>>, Error>` gives the sorted keys
+to query, or `project`'s error for a successful transaction without a receipt;
 `pools(keys, QueriedEntries) -> Result<HashMap<Vec<u8>, Pool>, Error>` reads
 the answer as the table above says. `dex_swaps::project(&block, &pools)` then
 decodes the block. `POOL_STORE` and `POOL_TYPE_URL` are the store's name and
@@ -97,8 +128,9 @@ enables no feature, is unchanged.
 
 ## Validation
 
-Unit tests check the decoding of every answer above, the manifest's store name
-and value type, and swaps through a simulated store that is fed with
+Unit tests check the decoding of every answer above, the keys (sorted, and
+the receipt check), the manifest's store name and value type, and swaps
+through a simulated store that is fed with
 `dex_pool_store::project` and answers by key with the first writer winning:
 a pool from an earlier block, a pool created in the same block, and a pool
 whose creation the block does not prove.
