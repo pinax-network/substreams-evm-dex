@@ -3,23 +3,21 @@ name: Release
 # A `v<version>` tag builds every package that has a Makefile (WASM on the
 # pinned toolchain, then `substreams pack`) and attaches the spkgs and their
 # SHA256SUMS to a draft GitHub release, which a maintainer reviews and
-# publishes. Pull requests that change the build run the same build without
-# releasing, so a release never runs the build for the first time.
+# publishes. Every pull request runs the same build without releasing, so a
+# release never runs the build for the first time.
 
 on:
   push:
     tags: ['v*']
   pull_request:
-    paths:
-      - .github/workflows/release.yml
-      - build.mk
-      - rust-toolchain.toml
-      - Cargo.lock
-      - '**/Makefile'
-      - '**/substreams.yaml'
 
 permissions:
   contents: read
+
+# bash -eo pipefail: a failing command anywhere in a pipeline fails the step.
+defaults:
+  run:
+    shell: bash
 
 env:
   CARGO_TERM_COLOR: always
@@ -31,11 +29,14 @@ env:
 jobs:
   spkg:
     name: Build spkgs
-    runs-on: ubuntu-latest
+    # Module hashes depend on the build host: pin the image, not ubuntu-latest.
+    runs-on: ubuntu-26.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
+          # Crate build scripts run below: leave no token in .git/config.
+          persist-credentials: false
       - name: Tag is on main
         if: startsWith(github.ref, 'refs/tags/v')
         run: git merge-base --is-ancestor "$GITHUB_SHA" origin/main
@@ -75,9 +76,10 @@ jobs:
             make -C "$dir" pack
             echo "::endgroup::"
           done < "$RUNNER_TEMP/packages.txt"
-          # The build may write only ignored or generated files (out/, target/,
-          # evm-dex's clickhouse/schema.sql), never a tracked one.
-          git diff --exit-code
+          # The build may write only ignored files (out/, target/, evm-dex's
+          # clickhouse/schema.sql): no tracked file changed, no new file.
+          git status --porcelain
+          test -z "$(git status --porcelain)"
           count=$(find out -maxdepth 1 -name '*.spkg' | wc -l)
           test "$count" -eq "$(wc -l < "$RUNNER_TEMP/packages.txt")"
       - name: Checksums and module hashes
@@ -103,7 +105,7 @@ jobs:
     name: Draft release
     needs: spkg
     if: startsWith(github.ref, 'refs/tags/v')
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     permissions:
       contents: write
     steps:
