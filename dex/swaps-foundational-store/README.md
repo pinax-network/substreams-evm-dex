@@ -74,6 +74,15 @@ the same way, one batched query per block, except:
   Postgres store it is a range query (`key >= $1`), whose answer can be
   another key's value, labelled with the requested key. At the head, on a
   Badger store, the two give the same pools.
+
+  Neither can return a value written after a pool's first one, such as a
+  fake creation for an existing pool, because the store never holds one. The
+  pool store writes only creations the block proves, each key at most once
+  per block, with `if_not_exist`. The store server (v0.2.0 and later) then
+  skips a key that has any stored value, and its fork-aware cache skips a key
+  that it or the store already holds. Each pool address keeps its first
+  verified value, and `get` returns it from the pool's creation block on, as
+  `get_first` would.
 - **An unexpected answer fails the block.** v0.7.0 left the pool out for any
   answer but a found `Pool` that decodes, and read a short answer only as far
   as it went.

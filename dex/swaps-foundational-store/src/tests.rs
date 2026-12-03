@@ -14,10 +14,14 @@ const TOKEN0: u8 = 0x10;
 const TOKEN1: u8 = 0x11;
 const ROUTER: u8 = 0x70;
 
-fn pair_created(emitter: u8) -> Log {
+fn pair_created(emitter: u8, tokens: [u8; 2]) -> Log {
     log(
         &addr(emitter),
-        vec![topic0("PairCreated(address,address,address,uint256)"), word(&addr(TOKEN0)), word(&addr(TOKEN1))],
+        vec![
+            topic0("PairCreated(address,address,address,uint256)"),
+            word(&addr(tokens[0])),
+            word(&addr(tokens[1])),
+        ],
         [word(&addr(POOL)), uint(1)].concat(),
     )
 }
@@ -25,7 +29,11 @@ fn pair_created(emitter: u8) -> Log {
 /// A transaction calling FACTORY, which CREATEs POOL; `emitter` logs the
 /// PairCreated (FACTORY for a creation the block proves).
 fn creation(emitter: u8) -> TransactionTrace {
-    let mut trx = trx(&addr(FACTORY), vec![pair_created(emitter)]);
+    creation_of(emitter, [TOKEN0, TOKEN1])
+}
+
+fn creation_of(emitter: u8, tokens: [u8; 2]) -> TransactionTrace {
+    let mut trx = trx(&addr(FACTORY), vec![pair_created(emitter, tokens)]);
     trx.calls.push(Call {
         index: 2,
         parent_index: 1,
@@ -94,6 +102,9 @@ impl Store {
     fn process(&mut self, block: &Block) {
         let verification = parse_params(ETHEREUM_PARAMS).unwrap();
         let (entries, _) = dex_pool_store::project(block, &verification).unwrap();
+        // `get` returns a key's value at the block, so it relies on the store
+        // keeping only the first: the server skips a key that has any value.
+        assert!(entries.entries.is_empty() || entries.if_not_exist);
         for entry in entries.entries {
             let key = entry.key.as_option().unwrap().bytes.clone();
             self.0.entry(key).or_insert(entry);
@@ -164,6 +175,21 @@ fn a_pool_whose_creation_the_block_does_not_prove_has_no_swaps() {
     assert_eq!(store.map_events(&block(vec![swap()])), pb::Events::default());
     let unverified = dex_swaps::project(&block(vec![swap()]), &HashMap::from([(addr(POOL), stored_pool())])).unwrap();
     assert_eq!(unverified.transactions.len(), 1);
+}
+
+#[test]
+fn a_later_creation_of_the_same_pool_does_not_replace_it() {
+    // A second creation of POOL that the block proves (a re-created
+    // contract), with other tokens: the pool store emits it, the store keeps
+    // the first, and swaps keep the first tokens.
+    let mut store = Store::default();
+    store.map_events(&block(vec![creation(FACTORY)]));
+    let again = block(vec![creation_of(FACTORY, [0x20, 0x21])]);
+    let (entries, _) = dex_pool_store::project(&again, &parse_params(ETHEREUM_PARAMS).unwrap()).unwrap();
+    assert_eq!(entries.entries.len(), 1, "the second creation is verified");
+    store.map_events(&again);
+    let expected = dex_swaps::project(&block(vec![swap()]), &HashMap::from([(addr(POOL), stored_pool())])).unwrap();
+    assert_eq!(store.map_events(&block(vec![swap()])), expected);
 }
 
 #[test]
