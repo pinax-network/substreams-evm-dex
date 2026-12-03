@@ -68,7 +68,9 @@ event is re-keyed and no Curve constructor entry is dropped, its pools equal
 
 [`dex/pool-store`](../pool-store/README.md) writes these entries to a
 Foundational Store and records how each rule was checked against the
-protocols' contracts. `store_pools`, `map_pools` and `project` are unchanged.
+protocols' contracts. `store_pools`, `map_pools` and `project` keep their
+source and output; the WASM and `store_pools`' module hash change, because
+`tiny-keccak` became a normal dependency for the verified projection.
 
 ## Port from v0.8.0
 

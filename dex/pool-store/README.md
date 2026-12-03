@@ -68,12 +68,17 @@ How each rule was checked against the protocols' own contracts (read offline):
   `UniswapV3PoolDeployer`, in the factory's own context; the Uniswap V1
   factory uses `create_with_code_of`; Kyber Elastic's factory runs CREATE2 in
   `BaseSplitCodeFactory._create`; Aerodrome's `PoolFactory` and TraderJoe's
-  `LBFactory` clone deterministically from the factory; Curve's factories use
-  `create_forwarder_to`. Each runs the CREATE in the same call that logs the
+  `LBFactory` clone deterministically from the factory; Curve's old factory
+  uses `create_forwarder_to` and the stableswap-ng factory, whose
+  `PlainPoolDeployed(address[],…)` the decoder reads, `create_from_blueprint`.
+  Each runs the CREATE in the same call that logs the
   creation. A factory behind a proxy runs CREATE in the proxy's context,
   which is also the log's emitter.
-- **Curve factory events:** the old factory's `deploy_plain_pool` and
-  `deploy_metapool` create the pool with `create_forwarder_to`, call the
+- **Curve factory events:** the stableswap-ng factory creates the pool with
+  `create_from_blueprint` before logging; the old factory's
+  `deploy_plain_pool` and `deploy_metapool` create it with
+  `create_forwarder_to` (the old `PlainPoolDeployed(address[4],…)` signature is
+  not decoded; `MetaPoolDeployed` is the same in both), call the
   coins' `approve`, then log; the crypto factory's `deploy_pool` creates the
   LP token, then the pool, then logs `CryptoPoolDeployed` naming the token.
 - **Curve constructor arguments:** `dex/pools` reads the last eight words of
