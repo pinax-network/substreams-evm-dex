@@ -1,7 +1,7 @@
 specVersion: v0.1.0
 package:
   name: evm_dex
-  version: v0.9.1
+  version: v0.9.0
   url: https://github.com/pinax-network/substreams-evm-dex
   description: |
     DEX swaps, swap fees and pool initializations into the Token API DEX

@@ -9,14 +9,6 @@ order, keeping only those the block proves
 Specified in
 [issue #10](https://github.com/pinax-network/substreams-evm-dex/issues/10).
 
-The hosted store `evm_dex_pool_store@v0.9.0` is this package's
-`map_pool_entries` as released in v0.9.0, hash
-`8dbee47855ead1f8a4422fc8d00d07ced98a8531`, and
-[`dex/swaps-foundational-store`](../swaps-foundational-store/README.md) reads
-it. A change here or in [`dex/pools`](../pools/README.md), whose code this
-WASM links, that changes the hash makes a new store, with a new name and a new
-full-history backfill; the release workflow fails until the check is updated.
-
 **Status: synthetic tests only.** Every rule below is tested on synthetic
 blocks. No captured block and no live run backs this package yet; check it
 against real blocks before a backfill relies on it.
@@ -201,7 +193,7 @@ From the repository root, with the pinned toolchain:
 
 ```sh
 make -C dex/pool-store build   # WASM, with the build.mk path remaps
-make -C dex/pool-store pack    # out/evm-dex-pool-store-v0.9.1.spkg
+make -C dex/pool-store pack    # out/evm-dex-pool-store-v0.9.0.spkg
 ```
 
 Committed spkgs come from CI's Linux build, never a local pack.

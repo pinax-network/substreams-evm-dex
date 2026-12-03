@@ -124,7 +124,8 @@ value type. The `map_events` handler is compiled only for wasm32.
 
 The crate links `dex-swaps` with its `without-handler` feature, so the WASM
 exports only this package's `map_events`. `dex-swaps`' own build, which
-enables no feature, is unchanged.
+enables no feature, is unchanged: enabling one there would change its WASM and
+module hash.
 
 ## Validation
 
@@ -141,7 +142,7 @@ From the repository root, with the pinned toolchain:
 
 ```sh
 make -C dex/swaps-foundational-store build   # WASM, with the build.mk path remaps
-make -C dex/swaps-foundational-store pack    # out/dex-swaps-foundational-store-v0.9.1.spkg
+make -C dex/swaps-foundational-store pack    # out/dex-swaps-foundational-store-v0.9.0.spkg
 ```
 
 Committed spkgs come from CI's Linux build, never a local pack.
