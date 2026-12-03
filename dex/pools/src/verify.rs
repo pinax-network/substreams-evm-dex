@@ -10,7 +10,8 @@
 //! still wins. Every tightening lives here: `project`, `store_pools` and
 //! `map_pools` keep v0.8.0's output.
 
-use std::collections::{BTreeSet, HashSet};
+use std::cell::OnceCell;
+use std::collections::{BTreeSet, HashMap, HashSet};
 
 use substreams::errors::Error;
 use substreams::Hex;
@@ -140,8 +141,10 @@ pub fn project_verified(block: &Block, verification: &Verification) -> Result<Ve
         if curvefi::collect_curvefi_init(trx).is_some_and(|entry| !entry.address.is_empty()) {
             dropped.curve_constructor += 1;
         }
+        // Built on the transaction's first creation log, if any.
+        let creates = OnceCell::new();
         for (log, call) in logs_with_calls(trx)? {
-            let entry = match verify_log(log, call, trx, verification) {
+            let entry = match verify_log(log, call, trx, &creates, verification) {
                 Ok(Some(entry)) => entry,
                 Ok(None) => continue,
                 Err(reason) => {
@@ -206,8 +209,51 @@ fn logs_with_calls(trx: &TransactionTrace) -> Result<Vec<(&Log, Option<&Call>)>,
     }
 }
 
+/// A transaction's successful CREATEs, indexed once so that each creation log
+/// costs lookups rather than a scan of every call: forged creation logs then
+/// cost linear time in the transaction's calls and logs, not their product.
+struct Creates<'a> {
+    /// Successful CREATEs by created address, in call order.
+    by_address: HashMap<&'a [u8], Vec<&'a Call>>,
+    /// Non-empty addresses created by successful CREATEs, by (parent call
+    /// index, caller), in call order.
+    by_parent: HashMap<(u32, &'a [u8]), Vec<&'a [u8]>>,
+    /// Every call by index (a list, should two calls share one).
+    calls: HashMap<u32, Vec<&'a Call>>,
+}
+
+impl<'a> Creates<'a> {
+    fn new(trx: &'a TransactionTrace) -> Self {
+        let mut creates = Self {
+            by_address: HashMap::new(),
+            by_parent: HashMap::new(),
+            calls: HashMap::with_capacity(trx.calls.len()),
+        };
+        for call in &trx.calls {
+            creates.calls.entry(call.index).or_default().push(call);
+            if successful_create(call) {
+                creates.by_address.entry(call.address.as_slice()).or_default().push(call);
+                if !call.address.is_empty() {
+                    creates
+                        .by_parent
+                        .entry((call.parent_index, call.caller.as_slice()))
+                        .or_default()
+                        .push(call.address.as_slice());
+                }
+            }
+        }
+        creates
+    }
+}
+
 /// The verified entry of one log, `None` when the log creates no pool.
-fn verify_log(log: &Log, call: Option<&Call>, trx: &TransactionTrace, verification: &Verification) -> Result<Option<PoolEntry>, Reason> {
+fn verify_log<'a>(
+    log: &Log,
+    call: Option<&Call>,
+    trx: &'a TransactionTrace,
+    creates: &OnceCell<Creates<'a>>,
+    verification: &Verification,
+) -> Result<Option<PoolEntry>, Reason> {
     if let Some(event) = Initialize::match_and_decode(log) {
         if !contains(&verification.uniswap_v4_pool_managers, &log.address) {
             return Err(Reason::ForeignPoolManager);
@@ -228,7 +274,7 @@ fn verify_log(log: &Log, call: Option<&Call>, trx: &TransactionTrace, verificati
     }
     if let Some(lp_token) = curve_factory_event(log) {
         let call = call.ok_or(Reason::NoCallTraces)?;
-        let pool = curve_pool(log, call, trx, lp_token.as_deref())?;
+        let pool = curve_pool(log, call, creates.get_or_init(|| Creates::new(trx)), lp_token.as_deref())?;
         return Ok(collect_log(log, Some(&pool)));
     }
     let Some(entry) = collect_log(log, None) else {
@@ -238,7 +284,7 @@ fn verify_log(log: &Log, call: Option<&Call>, trx: &TransactionTrace, verificati
         return Ok(None);
     }
     let call = call.ok_or(Reason::NoCallTraces)?;
-    created_by_call(&entry.address, log, call, trx, verification)?;
+    created_by_call(&entry.address, log, call, creates.get_or_init(|| Creates::new(trx)), verification)?;
     Ok(Some(entry))
 }
 
@@ -257,13 +303,14 @@ fn successful_create(call: &Call) -> bool {
 }
 
 /// The one contract the emitting call created itself, other than `lp_token`.
-fn curve_pool(log: &Log, call: &Call, trx: &TransactionTrace, lp_token: Option<&[u8]>) -> Result<Vec<u8>, Reason> {
-    let mut created = trx
-        .calls
-        .iter()
-        .filter(|child| successful_create(child) && child.parent_index == call.index && child.caller == log.address)
-        .map(|child| child.address.as_slice())
-        .filter(|address| !address.is_empty() && Some(*address) != lp_token);
+fn curve_pool(log: &Log, call: &Call, creates: &Creates, lp_token: Option<&[u8]>) -> Result<Vec<u8>, Reason> {
+    let mut created = creates
+        .by_parent
+        .get(&(call.index, log.address.as_slice()))
+        .into_iter()
+        .flatten()
+        .copied()
+        .filter(|address| Some(*address) != lp_token);
     match (created.next(), created.next()) {
         (Some(pool), None) => Ok(pool.to_vec()),
         _ => Err(Reason::AmbiguousCreation),
@@ -273,24 +320,23 @@ fn curve_pool(log: &Log, call: &Call, trx: &TransactionTrace, lp_token: Option<&
 /// `pool` was created by a direct child CREATE of the emitting call, with the
 /// emitter as caller, or by a configured deployer that the emitter called from
 /// the emitting call.
-fn created_by_call(pool: &[u8], log: &Log, call: &Call, trx: &TransactionTrace, verification: &Verification) -> Result<(), Reason> {
+fn created_by_call(pool: &[u8], log: &Log, call: &Call, creates: &Creates, verification: &Verification) -> Result<(), Reason> {
     let emitter = <[u8; 20]>::try_from(log.address.as_slice()).ok();
-    let created = trx
-        .calls
-        .iter()
-        .filter(|create| successful_create(create) && create.address == pool)
-        .any(|create| {
-            if create.parent_index == call.index && create.caller == log.address {
-                return true;
-            }
-            let (Some(factory), Ok(deployer)) = (emitter, <[u8; 20]>::try_from(create.caller.as_slice())) else {
-                return false;
-            };
-            verification.deployers.contains(&(factory, deployer))
-                && trx.calls.iter().any(|parent| {
-                    parent.index == create.parent_index && parent.parent_index == call.index && parent.caller == log.address && parent.address == create.caller
-                })
-        });
+    let created = creates.by_address.get(pool).into_iter().flatten().any(|create| {
+        if create.parent_index == call.index && create.caller == log.address {
+            return true;
+        }
+        let (Some(factory), Ok(deployer)) = (emitter, <[u8; 20]>::try_from(create.caller.as_slice())) else {
+            return false;
+        };
+        verification.deployers.contains(&(factory, deployer))
+            && creates
+                .calls
+                .get(&create.parent_index)
+                .into_iter()
+                .flatten()
+                .any(|parent| parent.parent_index == call.index && parent.caller == log.address && parent.address == create.caller)
+    });
     if created {
         Ok(())
     } else {
