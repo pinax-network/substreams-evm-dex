@@ -33,15 +33,14 @@ store endpoint), so the store must be registered under exactly this name:
 The store server stamps its configured value type on the values it has
 flushed to disk. Values still in its fork-aware cache, above its last
 irreversible block, keep the type the package wrote. A store configured with
-another type therefore passes a check at the head and fails every block of
-flushed history that finds a pool: check it on a block below the store's last
-irreversible block.
+another type therefore fails every block that finds a pool it has flushed, at
+the head too, and only a check that finds nothing but recently created pools
+passes: check it on a block below the store's last irreversible block.
 
-A store the tier1 cannot query fails no block either. A name the tier1 has not
-registered is dialled as if it were an endpoint. The request then fails at the
-start ("failed to connect remotely to foundational store") or stalls: the
-Substreams host retries each query, up to 30 s per attempt and 100 ms apart,
-until the request ends.
+A store the tier1 cannot query fails no block either: the request stalls, as
+the Substreams host retries each query, up to 30 s per attempt and 100 ms
+apart, until the request ends. A name the tier1 has not registered is dialled
+as if it were an endpoint, and stalls the same way.
 
 The name stays `@v0.9.0` across this repository's later releases while the
 pool store's module hash is unchanged (CI checks it). A pool store with a new
@@ -54,13 +53,15 @@ Per block, `map_events` makes one `get_first` query for the keys
 plus the pools named by Uniswap V4 and Balancer V3 swaps and the SunPump trade
 tokens), sorted. A block without logs makes no query, and a block with a
 successful transaction without a receipt fails, as in `dex/swaps`.
-`get_first` answers with each key's first value, whatever block stored it.
+`get_first` answers with each key's first value, whatever block stored it
+(a value still in the server's cache, at or after the block that wrote it).
 The Substreams host answers once the store has processed the block, so a pool
 created in the same block is found, as with `store_pools` (from the
 Substreams host and store server code; not yet run against a live store).
 
 The store must run the server's default backend, Badger with time traversal,
-as Pinax's stores do. On a Postgres store `get_first` is a range query
+as Pinax's stores do. With plain Badger (`--no-time-traversal`) `get_first` is
+`get`, with the gap below. On a Postgres store it is a range query
 (`key >= $1`), whose answer can be another key's value, labelled with the
 requested key.
 
@@ -79,8 +80,9 @@ verified creation. The pool store writes only creations the block proves,
 each key at most once per block, with `if_not_exist`. The store server then
 skips a key that already has a value, in the store and in its fork-aware
 cache. Without `if_not_exist`, the cache would answer `get_first` at the head
-with a later write. This holds for a store built entirely by server v0.2.3 or
-later: its changelog asks for earlier stores to be reprocessed.
+with a later write. This needs a store built entirely by server v0.2.3 or
+later: `if_not_exist` arrived in v0.2.0, and the v0.2.3 changelog asks for
+earlier stores to be reprocessed for missing data.
 
 | Answer for a key | Effect |
 | --- | --- |
