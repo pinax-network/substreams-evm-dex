@@ -9,7 +9,7 @@ under [Kept from v0.8.0](#kept-from-v080); the blocks its inputs failed on
 malformed dynamic ABI data are an
 [accepted difference](../swaps/README.md#accepted-differences-from-v080) (see
 [Port from v0.8.0](#port-from-v080)). The package keeps v0.8.0's name, so a
-foundational store deployed from it is `evm_dex_foundational_store@v0.9.0`.
+foundational store deployed from it is `evm_dex_foundational_store@v0.9.1`.
 
 `map_entries` reads the `map_events` output of eleven per-protocol packages of
 this repository, imported as local manifests, and emits
@@ -80,7 +80,7 @@ Every source file comes from substreams-evm `9663b25` (tag `evm-dex-v0.8.0`):
 | --- | --- | --- |
 | `src/lib.rs` | `dex-swaps-pools-foundational-store/src/lib.rs` | `map_entries` body as `project(&ProtocolEvents)`, with `map_entries` in a wasm32-only module; buffa: the value through `Any::pack` (same type URL and bytes), `Entry` fields through `.into()`; `POOL_TYPE_URL` constant |
 | `src/tests.rs` | `dex-swaps-pools-foundational-store/src/lib.rs` (`mod tests`) | v0.8.0's two tests, adapted to buffa; new tests, one through the per-protocol packages' `project` |
-| `substreams.yaml` | `dex-swaps-pools-foundational-store/substreams.yaml` | version v0.9.0, this repository's URL, no image; imports the per-protocol packages' local manifests instead of their v0.6.0 spkgs; same module, inputs, output and descriptor set |
+| `substreams.yaml` | `dex-swaps-pools-foundational-store/substreams.yaml` | version v0.9.1, this repository's URL, no image; imports the per-protocol packages' local manifests instead of their v0.6.0 spkgs; same module, inputs, output and descriptor set |
 | `Makefile` | `dex-swaps-pools-foundational-store/Makefile` | builds the eleven imported packages and this one, one cargo build each, with `build.mk`'s path remaps; `pack` to `out/` only |
 | `Cargo.toml` | `dex-swaps-pools-foundational-store/Cargo.toml` | version 0.9.0; no prost; the per-protocol crates as dev-dependencies for tests |
 | `../../proto/v1/dex/foundational-store.proto` | `proto/v1/dex/foundational-store.proto` | none (already in this repository, byte-identical) |
@@ -111,7 +111,7 @@ From the repository root, with the pinned toolchain:
 
 ```sh
 make -C dex/foundational-store build   # the eleven imported WASMs, then this one
-make -C dex/foundational-store pack    # out/evm-dex-foundational-store-v0.9.0.spkg
+make -C dex/foundational-store pack    # out/evm-dex-foundational-store-v0.9.1.spkg
 ```
 
 `pack` reads the descriptor set

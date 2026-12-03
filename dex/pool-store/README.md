@@ -193,7 +193,7 @@ From the repository root, with the pinned toolchain:
 
 ```sh
 make -C dex/pool-store build   # WASM, with the build.mk path remaps
-make -C dex/pool-store pack    # out/evm-dex-pool-store-v0.9.0.spkg
+make -C dex/pool-store pack    # out/evm-dex-pool-store-v0.9.1.spkg
 ```
 
 Committed spkgs come from CI's Linux build, never a local pack.

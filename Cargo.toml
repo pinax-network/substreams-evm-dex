@@ -8,6 +8,7 @@ members = [
   "dex/pool-registry",
   "dex/pool-store",
   "dex/swaps",
+  "dex/swaps-foundational-store",
   "evm-dex",
   # Per-protocol raw events, and the foundational store built on them.
   "dex/aerodrome",

@@ -47,6 +47,14 @@ and taking over the DEX code of `pinax-network/substreams-evm`.
   `dex/pool-store` are new, not ported (issue #10): they verify `dex/pools`'s
   decoded entries (dropping some, re-keying Curve factory events) and never
   change what `project`, `store_pools` or `map_pools` emit.
+- `dex/swaps-foundational-store` is new too: `dex/swaps`' decoding with pools
+  from the hosted Foundational Store `evm_dex_pool_store@v0.9.0`, as
+  substreams-evm `dex-swaps` v0.7.0 read its store. The hosted pool store's
+  `map_pool_entries` module hash must not change (owner, 2026-12-03): every
+  pool-store input, `dex/pools` included, stays as released in v0.9.0, and CI
+  checks the hash. Item order and line numbers in `dex/swaps/src/lib.rs`,
+  and the features its own build enables, also shape the released `dex_swaps`
+  WASM; add new items at the end of the file.
 
 ## Toolchain and validation
 

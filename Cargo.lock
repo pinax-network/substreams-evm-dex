@@ -315,6 +315,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "dex-swaps-foundational-store"
+version = "0.9.1"
+dependencies = [
+ "common",
+ "dex-pool-store",
+ "dex-swaps",
+ "substreams",
+]
+
+[[package]]
 name = "digest"
 version = "0.10.7"
 source = "registry+https://github.com/rust-lang/crates.io-index"

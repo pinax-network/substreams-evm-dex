@@ -51,7 +51,7 @@ Every source file comes from substreams-evm `9663b25` (tag `evm-dex-v0.8.0`):
 | --- | --- | --- |
 | `src/lib.rs` | `dex/curvefi/src/lib.rs` | `map_events` body as `project(&Block)`, with `map_events` in a wasm32-only module; receipt check up front; buffa: oneof variants built with `Log::from` |
 | `src/tests.rs` | `dex/curvefi/src/lib.rs` (`mod tests`) | v0.8.0's seven tests, adapted to buffa (`process_block` is `project`); new tests for every event type |
-| `substreams.yaml` | `dex/curvefi/substreams.yaml` | version v0.9.0, this repository's URL, no image; same module, input and output |
+| `substreams.yaml` | `dex/curvefi/substreams.yaml` | version v0.9.1, this repository's URL, no image; same module, input and output |
 | `Makefile` | `dex/curvefi/Makefile` | `build` and `pack` only, with `build.mk`'s path remaps; packs to `out/` |
 | `Cargo.toml` | `dex/curvefi/Cargo.toml` | version 0.9.0; also an `rlib`; `common`'s `testing` feature for tests |
 | `../../proto/v1/dex/curvefi.proto` | `proto/v1/dex/curvefi.proto` | none (byte-identical) |
@@ -76,7 +76,7 @@ From the repository root, with the pinned toolchain:
 
 ```sh
 make -C dex/curvefi build   # WASM, with the build.mk path remaps
-make -C dex/curvefi pack    # out/curvefi-v0.9.0.spkg
+make -C dex/curvefi pack    # out/curvefi-v0.9.1.spkg
 ```
 
 Committed spkgs come from CI's Linux build, never a local pack.

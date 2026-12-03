@@ -46,8 +46,15 @@ returns the pool `dex/pools` stored for a pool address (Uniswap V4: the pool id;
 SunPump: the token), including pools created in the same block, as the
 Substreams store does. `HashMap<Vec<u8>, Pool>` implements it. `project` asks
 once per key of the block: every receipt-log emitter, plus the pools named by V4
-and Balancer swaps and the SunPump trade tokens. `eth`, `pb` and `Pool`
+and Balancer swaps and the SunPump trade tokens; `pool_keys(&block)` returns
+those keys, for a caller that answers them in one batch. `eth`, `pb` and `Pool`
 re-export the input and output types.
+
+The `without-handler` feature leaves the WASM `map_events` handler out, for a
+crate that links `dex-swaps` into a WASM with its own `map_events`
+([`dex/swaps-foundational-store`](../swaps-foundational-store/README.md)). It is
+not a default: this package's own build enables no feature, and enabling one
+would change its WASM and module hash.
 
 `project` fails the block where v0.8.0 panicked on these: a successful
 transaction without a receipt, or a fee above `u64::MAX` in a Curve
@@ -166,7 +173,7 @@ Every source file comes from substreams-evm `9663b25` (tag `evm-dex-v0.8.0`):
 | `src/{uniswap_v3,uniswap_v4,kyber_elastic}.rs` | same names | direction helpers take `&[u8]` |
 | `src/diagnostics.rs` | new | bounded candidate counters from existing decode branches; events and lookups unchanged |
 | all protocol modules | same names | optional candidate observations; buffa: `Protocol` as `EnumValue`, boxed oneof variants via `Log::from` |
-| `substreams.yaml` | `dex-swaps/substreams.yaml` | version v0.9.0, imports `../pools/substreams.yaml` as `dex_pools` instead of the v0.8.0 spkg; same module |
+| `substreams.yaml` | `dex-swaps/substreams.yaml` | version v0.9.1, imports `../pools/substreams.yaml` as `dex_pools` instead of the v0.8.0 spkg; same module |
 | `../../common/src/create.rs` | `common/src/create.rs` | the `dex.swaps.v1` templates, from one macro shared with the per-protocol packages; values unchanged |
 | `../../common/src/lib.rs` | `common/src/lib.rs` | `bigint_to_u64` (the per-protocol packages add `bigint_to_i32` and `try_to_u64`) |
 | `../../proto/v1/dex-swaps.proto` | `proto/v1/dex-swaps.proto` | none (byte-identical) |
@@ -201,7 +208,7 @@ From the repository root, with the pinned toolchain:
 
 ```sh
 make -C dex/swaps build   # dex/pools and dex/swaps WASM, with the build.mk path remaps
-make -C dex/swaps pack    # out/dex-swaps-v0.9.0.spkg
+make -C dex/swaps pack    # out/dex-swaps-v0.9.1.spkg
 ```
 
 Committed spkgs come from CI's Linux build, never a local pack.

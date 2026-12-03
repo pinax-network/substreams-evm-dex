@@ -82,7 +82,7 @@ Every source file comes from substreams-evm `9663b25` (tag `evm-dex-v0.8.0`):
 | `src/verify.rs` | new | `project_verified` ([issue #10](https://github.com/pinax-network/substreams-evm-dex/issues/10)) |
 | `src/curvefi.rs` | `dex-swaps-pools/src/curvefi.rs` | `CallType` comparisons on buffa's `EnumValue` |
 | `src/{aerodrome,balancer,bancor,kyber,sunpump,traderjoe,uniswap}.rs` | same names | none |
-| `substreams.yaml` | `dex-swaps-pools/substreams.yaml` | package `dex_pools` (was `dex_swaps_pools`), version v0.9.0, repository paths; same modules |
+| `substreams.yaml` | `dex-swaps-pools/substreams.yaml` | package `dex_pools` (was `dex_swaps_pools`), version v0.9.1, repository paths; same modules |
 | `../../proto/v1/dex/foundational-store.proto` | `proto/v1/dex/foundational-store.proto` | none (byte-identical) |
 
 Deviations, none of which changes the output of a block v0.8.0 accepts:
@@ -120,7 +120,7 @@ From the repository root, with the pinned toolchain:
 
 ```sh
 make -C dex/pools build   # WASM, with the build.mk path remaps
-make -C dex/pools pack    # out/dex-pools-v0.9.0.spkg
+make -C dex/pools pack    # out/dex-pools-v0.9.1.spkg
 ```
 
 Committed spkgs come from CI's Linux build, never a local pack.

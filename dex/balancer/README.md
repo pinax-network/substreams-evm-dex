@@ -47,7 +47,7 @@ Every source file comes from substreams-evm `9663b25` (tag `evm-dex-v0.8.0`):
 | --- | --- | --- |
 | `src/lib.rs` | `dex/balancer/src/lib.rs` | `map_events` body as `project(&Block)`, with `map_events` in a wasm32-only module; receipt check up front; buffa: oneof variants built with `Log::from`; `to_u64()` through `common::try_to_u64` (an error, not a panic); nested messages through `.into()` |
 | `src/tests.rs` | new | one synthetic log per event type, plus the shared transaction tests |
-| `substreams.yaml` | `dex/balancer/substreams.yaml` | version v0.9.0, this repository's URL, no image; same module, input and output |
+| `substreams.yaml` | `dex/balancer/substreams.yaml` | version v0.9.1, this repository's URL, no image; same module, input and output |
 | `Makefile` | `dex/balancer/Makefile` | `build` and `pack` only, with `build.mk`'s path remaps; packs to `out/` |
 | `Cargo.toml` | `dex/balancer/Cargo.toml` | version 0.9.0; also an `rlib`; `common`'s `testing` feature for tests |
 | `../../proto/v1/dex/balancer.proto` | `proto/v1/dex/balancer.proto` | none (byte-identical) |
@@ -71,7 +71,7 @@ From the repository root, with the pinned toolchain:
 
 ```sh
 make -C dex/balancer build   # WASM, with the build.mk path remaps
-make -C dex/balancer pack    # out/balancer-v0.9.0.spkg
+make -C dex/balancer pack    # out/balancer-v0.9.1.spkg
 ```
 
 Committed spkgs come from CI's Linux build, never a local pack.

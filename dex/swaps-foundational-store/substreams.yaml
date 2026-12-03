@@ -1,0 +1,28 @@
+specVersion: v0.1.0
+package:
+  name: dex_swaps_foundational_store
+  version: v0.9.1
+  url: https://github.com/pinax-network/substreams-evm-dex
+  description: |
+    dex_swaps's map_events with pool metadata from the hosted Foundational
+    Store evm_dex_pool_store@v0.9.0 (the verified pools of dex/pool-store),
+    as substreams-evm dex-swaps v0.7.0 read evm_dex_foundational_store@v0.6.0.
+protobuf:
+  files: [dex-swaps.proto]
+  importPaths: [../../proto/v1]
+binaries:
+  default:
+    type: wasm/rust-v1
+    file: ../../target/wasm32-unknown-unknown/release/dex_swaps_foundational_store.wasm
+modules:
+  # The identifier is the store's name in the tier1 foundational stores config
+  # (package@version of the spkg it serves), not an import: the v0.9.0
+  # evm-dex-pool-store spkg, module map_pool_entries.
+  - name: map_events
+    kind: map
+    inputs:
+      - source: sf.ethereum.type.v2.Block
+      - foundational-store: evm_dex_pool_store@v0.9.0
+    output:
+      type: proto:dex.swaps.v1.Events
+network: mainnet

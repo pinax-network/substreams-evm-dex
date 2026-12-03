@@ -47,6 +47,11 @@ jobs:
       # Host builds never compile the `#[cfg(target_arch = "wasm32")]` handlers.
       - name: Clippy (wasm32)
         run: cargo clippy --locked --workspace --target wasm32-unknown-unknown -- -D warnings
+      # The workspace enables dex-swaps' `without-handler` feature for
+      # dex/swaps-foundational-store, which leaves dex-swaps' own map_events out
+      # of the step above. Lint it as its package builds it, with no feature.
+      - name: Clippy (wasm32, dex-swaps handler)
+        run: cargo clippy --locked -p dex-swaps --target wasm32-unknown-unknown -- -D warnings
       - name: WASM check
         run: cargo check --locked --workspace --target wasm32-unknown-unknown
       - name: Rustdoc
