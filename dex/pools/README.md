@@ -51,16 +51,18 @@ types.
 ## Verified projection
 
 `dex_pools::project_verified(&eth::Block, &Verification) -> Result<Verified,
-Error>` returns the same entries in the same order as `project`, keeping only
-those the block proves; `Verified::dropped` counts the others by reason. With
-every entry verified, its pools equal `project`'s. The first-writer rule
-applies after verification, so a forged entry never keeps a later real one
-out.
+Error>` returns the log entries `project` decodes, in the same order, keeping
+only those the block proves; `Verified::dropped` counts the others by reason.
+The first-writer rule applies after verification, so a forged entry never
+keeps a later real one out. When every log entry verifies, no Curve factory
+event is re-keyed and no Curve constructor entry is dropped, its pools equal
+`project`'s.
 
 | Creation | Kept when |
 | --- | --- |
-| A pool that is a contract (Uniswap V1/V2/V3, Kyber Elastic, Aerodrome, TraderJoe, Bancor, SunPump, the Curve factory events) | a successful CREATE or CREATE2 call of the same transaction created the key, and its caller is the event's emitter or a deployer `Verification::deployers` names for it; never in a transaction without call traces |
-| Curve direct StableSwap deployment | always: the key is the contract the transaction deployed |
+| A pool that is a contract (Uniswap V1/V2/V3, Kyber Elastic, Aerodrome, TraderJoe, Bancor, SunPump) | a successful CREATE or CREATE2 call created the key as a direct child of the call that emitted the event, with the emitter as caller, or a deployer `Verification::deployers` names for the emitter created it in a call the emitter made from that call; never in a transaction without call traces |
+| Curve factory events | keyed by the one contract the emitting call created itself, other than a `CryptoPoolDeployed`'s LP token, instead of the transaction's first CREATE; dropped with none or several |
+| Curve direct StableSwap deployment (constructor arguments) | never: the arguments are read as 3pool's layout, which Curve's metapools share with other meanings |
 | Uniswap V4 `Initialize` | the emitter is in `Verification::uniswap_v4_pool_managers`, and the id is `keccak256(abi.encode(PoolKey))` of the event's fields |
 | Balancer V3 `PoolRegistered` | the emitter is in `Verification::balancer_v3_vaults` |
 
@@ -74,7 +76,7 @@ Every source file comes from substreams-evm `9663b25` (tag `evm-dex-v0.8.0`):
 
 | File | Source | Changes |
 | --- | --- | --- |
-| `src/lib.rs` | `dex-swaps-pools/src/lib.rs` | handlers in a wasm32-only module; extraction moved into `project` and `pools_from_deltas` for the host, per transaction (`trx_entries`); `CallType` comparisons on buffa's `EnumValue`; a missing receipt is an error instead of a panic |
+| `src/lib.rs` | `dex-swaps-pools/src/lib.rs` | handlers in a wasm32-only module; extraction moved into `project` and `pools_from_deltas` for the host; `CallType` comparisons on buffa's `EnumValue`; a missing receipt is an error instead of a panic |
 | `src/verify.rs` | new | `project_verified` ([issue #10](https://github.com/pinax-network/substreams-evm-dex/issues/10)) |
 | `src/curvefi.rs` | `dex-swaps-pools/src/curvefi.rs` | `CallType` comparisons on buffa's `EnumValue` |
 | `src/{aerodrome,balancer,bancor,kyber,sunpump,traderjoe,uniswap}.rs` | same names | none |

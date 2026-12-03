@@ -7,18 +7,26 @@
 //! event for a pool that does not exist yet, naming other tokens, and a store
 //! that keeps the first value would keep it forever. `project_verified` drops
 //! such an entry before the first-writer rule applies, so the real creation
-//! still wins.
+//! still wins. Every tightening lives here: `project`, `store_pools` and
+//! `map_pools` keep v0.8.0's output.
 
 use std::collections::{BTreeSet, HashSet};
 
 use substreams::errors::Error;
 use substreams::Hex;
-use substreams_abis::dex::{balancer::v3::vault::events::PoolRegistered, uniswap::v4::poolmanager::events::Initialize};
-use substreams_ethereum::pb::eth::v2::{Block, CallType, Log, TransactionTrace};
+use substreams_abis::dex::{
+    balancer::v3::vault::events::PoolRegistered,
+    curvefi::{
+        cryptoswapfactory::events::CryptoPoolDeployed,
+        factory::events::{MetaPoolDeployed, PlainPoolDeployed},
+    },
+    uniswap::v4::poolmanager::events::Initialize,
+};
+use substreams_ethereum::pb::eth::v2::{Block, Call, CallType, Log, TransactionTrace};
 use substreams_ethereum::Event;
 use tiny_keccak::{Hasher, Keccak};
 
-use crate::{trx_entries, Pool, PoolCreated, PoolEntry, Pools, Source};
+use crate::{collect_log, curvefi, Pool, PoolCreated, PoolEntry, Pools};
 
 /// The per-chain contracts [`project_verified`] trusts. Addresses are 20 bytes.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -29,7 +37,8 @@ pub struct Verification {
     pub balancer_v3_vaults: BTreeSet<[u8; 20]>,
     /// `(factory, deployer)` pairs for factories that create their pools through
     /// a separate deployer contract, such as PancakeSwap V3: a pool the
-    /// deployer created counts as created by the factory.
+    /// deployer created, in a call the factory made from the call that logged
+    /// the creation, counts as created by the factory.
     pub deployers: BTreeSet<([u8; 20], [u8; 20])>,
 }
 
@@ -38,12 +47,18 @@ pub struct Verification {
 /// its key.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Dropped {
-    /// A pool that is a contract, which neither its event's emitter nor a
-    /// deployer configured for that emitter created in this transaction.
+    /// A pool that is a contract, which the call that logged its creation did
+    /// not create (itself, or through a configured deployer).
     pub not_created_by_emitter: u64,
+    /// A Curve factory event whose call created no single candidate pool:
+    /// none, or several.
+    pub ambiguous_creation: u64,
     /// A pool that is a contract, in a transaction without call traces, where
     /// its creation cannot be checked.
     pub no_call_traces: u64,
+    /// A Curve pool read from a deployment's constructor arguments, which no
+    /// block can prove (see [`project_verified`]).
+    pub curve_constructor: u64,
     /// A Uniswap V4 `Initialize` from a contract that is not a configured
     /// PoolManager.
     pub foreign_pool_manager: u64,
@@ -58,7 +73,13 @@ pub struct Dropped {
 impl Dropped {
     /// All dropped entries.
     pub fn total(&self) -> u64 {
-        self.not_created_by_emitter + self.no_call_traces + self.foreign_pool_manager + self.pool_id_mismatch + self.foreign_vault
+        self.not_created_by_emitter
+            + self.ambiguous_creation
+            + self.no_call_traces
+            + self.curve_constructor
+            + self.foreign_pool_manager
+            + self.pool_id_mismatch
+            + self.foreign_vault
     }
 }
 
@@ -74,24 +95,38 @@ pub struct Verified {
 
 /// The pools first created in `block` that the block proves, in
 /// [`project`](crate::project)'s write order, keeping the first verified write
-/// of each pool. When every entry verifies, the pools equal `project`'s.
+/// of each pool.
 ///
 /// An entry is kept when:
 ///
 /// - **its pool is a contract** (Uniswap V1/V2/V3, Kyber Elastic, Aerodrome,
-///   TraderJoe, Bancor, SunPump, the Curve factory events): a successful CREATE
-///   or CREATE2 call of the same transaction created the key, and that call's
-///   caller is the event's emitter or a deployer configured for it in
-///   [`Verification::deployers`]. A transaction without call traces proves
-///   nothing, so these entries are dropped there;
-/// - **it is a Curve pool read from constructor arguments**: its key is the
-///   contract the transaction itself deployed;
+///   TraderJoe, Bancor, SunPump): a successful CREATE or CREATE2 call created
+///   the event's pool, as a direct child of the call that emitted the event,
+///   with the emitter as its caller; or, for a deployer configured in
+///   [`Verification::deployers`], the deployer created it in a call the
+///   emitter made from that same call. A transaction without call traces
+///   proves nothing, so these entries are dropped there;
+/// - **it is a Curve factory event** (`PlainPoolDeployed`, `MetaPoolDeployed`,
+///   `CryptoPoolDeployed`), which names no pool: the pool is the one contract
+///   the emitting call created itself, other than a `CryptoPoolDeployed`'s LP
+///   token. `project` keys these events by the transaction's first CREATE
+///   instead, which a re-entrant coin or the crypto factory's LP token can
+///   make another contract;
 /// - **it is a Uniswap V4 `Initialize`**: the emitter is a configured
 ///   PoolManager, and the pool id equals
 ///   `keccak256(abi.encode(currency0, currency1, fee, tickSpacing, hooks))` of
 ///   the event's own fields;
 /// - **it is a Balancer V3 `PoolRegistered`**: the emitter is a configured
 ///   Vault.
+///
+/// Curve pools read from a deployment's constructor arguments are never kept:
+/// the parser reads the last eight words of any deployment as 3pool's
+/// constructor, and 14 of Curve's direct pools (its metapools) share that
+/// layout's types with other meanings, so no check on the arguments alone
+/// tells a correct entry from a wrong one.
+///
+/// When every entry verifies and no Curve event is re-keyed, the pools equal
+/// `project`'s.
 ///
 /// # Errors
 ///
@@ -102,16 +137,18 @@ pub fn project_verified(block: &Block, verification: &Verification) -> Result<Ve
     let mut pools = Vec::new();
     let mut dropped = Dropped::default();
     for trx in block.transactions() {
-        let entries = trx_entries(trx)?;
-        if entries.is_empty() {
-            continue;
+        if curvefi::collect_curvefi_init(trx).is_some_and(|entry| !entry.address.is_empty()) {
+            dropped.curve_constructor += 1;
         }
-        let creations = creations(trx);
-        for (entry, source) in entries {
-            if let Err(reason) = verify(&entry, &source, trx, &creations, verification) {
-                reason.count(&mut dropped);
-                continue;
-            }
+        for (log, call) in logs_with_calls(trx)? {
+            let entry = match verify_log(log, call, trx, verification) {
+                Ok(Some(entry)) => entry,
+                Ok(None) => continue,
+                Err(reason) => {
+                    reason.count(&mut dropped);
+                    continue;
+                }
+            };
             let address = Hex::encode(&entry.address);
             if seen.insert(address.clone()) {
                 pools.push(PoolCreated {
@@ -134,6 +171,7 @@ pub fn project_verified(block: &Block, verification: &Verification) -> Result<Ve
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Reason {
     NotCreatedByEmitter,
+    AmbiguousCreation,
     NoCallTraces,
     ForeignPoolManager,
     PoolIdMismatch,
@@ -144,6 +182,7 @@ impl Reason {
     fn count(self, dropped: &mut Dropped) {
         let counter = match self {
             Self::NotCreatedByEmitter => &mut dropped.not_created_by_emitter,
+            Self::AmbiguousCreation => &mut dropped.ambiguous_creation,
             Self::NoCallTraces => &mut dropped.no_call_traces,
             Self::ForeignPoolManager => &mut dropped.foreign_pool_manager,
             Self::PoolIdMismatch => &mut dropped.pool_id_mismatch,
@@ -153,22 +192,22 @@ impl Reason {
     }
 }
 
-/// `(created address, caller)` of the transaction's successful CREATE and
-/// CREATE2 calls (Firehose reports both as `Create`).
-fn creations(trx: &TransactionTrace) -> Vec<(&[u8], &[u8])> {
-    trx.calls
-        .iter()
-        .filter(|call| call.call_type == CallType::Create && !call.state_reverted && !call.status_failed)
-        .map(|call| (call.address.as_slice(), call.caller.as_slice()))
-        .collect()
+/// `trx_logs`'s logs, in the same order, each with the call that emitted it;
+/// `None` for receipt logs, when the transaction has no call traces.
+fn logs_with_calls(trx: &TransactionTrace) -> Result<Vec<(&Log, Option<&Call>)>, Error> {
+    if trx.calls.is_empty() {
+        let receipt = trx
+            .receipt
+            .as_option()
+            .ok_or_else(|| Error::msg("successful transaction has neither call traces nor a receipt"))?;
+        Ok(receipt.logs.iter().map(|log| (log, None)).collect())
+    } else {
+        Ok(trx.logs_with_calls().map(|(log, view)| (log, Some(view.call))).collect())
+    }
 }
 
-fn verify(entry: &PoolEntry, source: &Source, trx: &TransactionTrace, creations: &[(&[u8], &[u8])], verification: &Verification) -> Result<(), Reason> {
-    let log = match source {
-        // `collect_curvefi_init` keys the transaction's own root CREATE.
-        Source::Deployment => return Ok(()),
-        Source::Log(log) => *log,
-    };
+/// The verified entry of one log, `None` when the log creates no pool.
+fn verify_log(log: &Log, call: Option<&Call>, trx: &TransactionTrace, verification: &Verification) -> Result<Option<PoolEntry>, Reason> {
     if let Some(event) = Initialize::match_and_decode(log) {
         if !contains(&verification.uniswap_v4_pool_managers, &log.address) {
             return Err(Reason::ForeignPoolManager);
@@ -176,30 +215,82 @@ fn verify(entry: &PoolEntry, source: &Source, trx: &TransactionTrace, creations:
         if pool_id(&event) != Some(event.id) {
             return Err(Reason::PoolIdMismatch);
         }
-        return Ok(());
+        return Ok(collect_log(log, None));
     }
     if PoolRegistered::match_log(log) {
+        let Some(entry) = collect_log(log, None) else {
+            return Ok(None);
+        };
         if !contains(&verification.balancer_v3_vaults, &log.address) {
             return Err(Reason::ForeignVault);
         }
-        return Ok(());
+        return Ok(Some(entry));
     }
-    created_by_emitter(entry, log, trx, creations, verification)
+    if let Some(lp_token) = curve_factory_event(log) {
+        let call = call.ok_or(Reason::NoCallTraces)?;
+        let pool = curve_pool(log, call, trx, lp_token.as_deref())?;
+        return Ok(collect_log(log, Some(&pool)));
+    }
+    let Some(entry) = collect_log(log, None) else {
+        return Ok(None);
+    };
+    if entry.address.is_empty() {
+        return Ok(None);
+    }
+    let call = call.ok_or(Reason::NoCallTraces)?;
+    created_by_call(&entry.address, log, call, trx, verification)?;
+    Ok(Some(entry))
 }
 
-fn created_by_emitter(entry: &PoolEntry, log: &Log, trx: &TransactionTrace, creations: &[(&[u8], &[u8])], verification: &Verification) -> Result<(), Reason> {
-    if trx.calls.is_empty() {
-        return Err(Reason::NoCallTraces);
+/// For a Curve factory event that decodes: `Some(None)`, or for
+/// `CryptoPoolDeployed` `Some(Some(lp_token))`.
+fn curve_factory_event(log: &Log) -> Option<Option<Vec<u8>>> {
+    if PlainPoolDeployed::match_and_decode(log).is_some() || MetaPoolDeployed::match_and_decode(log).is_some() {
+        return Some(None);
     }
+    CryptoPoolDeployed::match_and_decode(log).map(|event| Some(event.token))
+}
+
+/// Whether `call` is a successful CREATE or CREATE2.
+fn successful_create(call: &Call) -> bool {
+    call.call_type == CallType::Create && !call.state_reverted && !call.status_failed
+}
+
+/// The one contract the emitting call created itself, other than `lp_token`.
+fn curve_pool(log: &Log, call: &Call, trx: &TransactionTrace, lp_token: Option<&[u8]>) -> Result<Vec<u8>, Reason> {
+    let mut created = trx
+        .calls
+        .iter()
+        .filter(|child| successful_create(child) && child.parent_index == call.index && child.caller == log.address)
+        .map(|child| child.address.as_slice())
+        .filter(|address| !address.is_empty() && Some(*address) != lp_token);
+    match (created.next(), created.next()) {
+        (Some(pool), None) => Ok(pool.to_vec()),
+        _ => Err(Reason::AmbiguousCreation),
+    }
+}
+
+/// `pool` was created by a direct child CREATE of the emitting call, with the
+/// emitter as caller, or by a configured deployer that the emitter called from
+/// the emitting call.
+fn created_by_call(pool: &[u8], log: &Log, call: &Call, trx: &TransactionTrace, verification: &Verification) -> Result<(), Reason> {
     let emitter = <[u8; 20]>::try_from(log.address.as_slice()).ok();
-    let created = creations.iter().any(|(address, caller)| {
-        *address == entry.address.as_slice()
-            && (*caller == log.address.as_slice()
-                || match (emitter, <[u8; 20]>::try_from(*caller)) {
-                    (Some(factory), Ok(deployer)) => verification.deployers.contains(&(factory, deployer)),
-                    _ => false,
+    let created = trx
+        .calls
+        .iter()
+        .filter(|create| successful_create(create) && create.address == pool)
+        .any(|create| {
+            if create.parent_index == call.index && create.caller == log.address {
+                return true;
+            }
+            let (Some(factory), Ok(deployer)) = (emitter, <[u8; 20]>::try_from(create.caller.as_slice())) else {
+                return false;
+            };
+            verification.deployers.contains(&(factory, deployer))
+                && trx.calls.iter().any(|parent| {
+                    parent.index == create.parent_index && parent.parent_index == call.index && parent.caller == log.address && parent.address == create.caller
                 })
-    });
+        });
     if created {
         Ok(())
     } else {

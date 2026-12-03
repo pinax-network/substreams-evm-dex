@@ -118,30 +118,6 @@ fn entries(block: &Block) -> Result<Vec<PoolEntry>, Error> {
     Ok(entries)
 }
 
-/// Where a pool entry came from.
-pub(crate) enum Source<'a> {
-    /// The constructor arguments of the contract the transaction deployed.
-    Deployment,
-    /// A pool-creation log.
-    Log(&'a Log),
-}
-
-/// One successful transaction's entries for [`project_verified`], each with
-/// its source: [`entries`]'s extraction for that transaction, in the same
-/// order. `entries` stays separate so that `store_pools`, and the WASM of
-/// every package built on it, are byte-identical to the ported code; the
-/// equality tests in `verify_tests` keep the two in step.
-fn trx_entries(trx: &TransactionTrace) -> Result<Vec<(PoolEntry, Source<'_>)>, Error> {
-    let mut entries = Vec::new();
-    entries.extend(curvefi::collect_curvefi_init(trx).map(|entry| (entry, Source::Deployment)));
-    let create_address = get_create_address(trx);
-    for log in trx_logs(trx)? {
-        entries.extend(collect_log(log, create_address.as_deref()).map(|entry| (entry, Source::Log(log))));
-    }
-    entries.retain(|(entry, _)| !entry.address.is_empty());
-    Ok(entries)
-}
-
 /// Decode the (at most one) supported pool-creation event from a single log.
 fn collect_log(log: &Log, create_address: Option<&[u8]>) -> Option<PoolEntry> {
     uniswap::collect_uniswap_v1(log)

@@ -9,6 +9,10 @@ order, keeping only those the block proves
 Specified in
 [issue #10](https://github.com/pinax-network/substreams-evm-dex/issues/10).
 
+**Status: synthetic tests only.** Every rule below is tested on synthetic
+blocks. No captured block and no live run backs this package yet; check it
+against real blocks before a backfill relies on it.
+
 | Module | Kind | Inputs | Output |
 | --- | --- | --- | --- |
 | `map_pool_entries` | map | `params`, `sf.ethereum.type.v2.Block` | `sf.substreams.foundational_store.model.v2.SinkEntries` |
@@ -20,8 +24,7 @@ Each entry's key is the pool's raw bytes: the 20-byte pool address, or the
 encoding as [`dex/foundational-store`](../foundational-store/README.md).
 `if_not_exist` is set, so the first writer of a key wins; a block without a
 verified creation gives the empty default. `factory` is the creation event's
-emitter, the Balancer V3 event's `factory`, or empty for a Curve pool read
-from constructor arguments, as in `dex/pools`.
+emitter or the Balancer V3 event's `factory`, as in `dex/pools`.
 
 ## Why verify
 
@@ -37,14 +40,24 @@ rule applies, so the real creation still wins.
 
 | Creation | Kept when |
 | --- | --- |
-| A pool that is a contract: Uniswap V1, V2, V3 (and Kyber Elastic), Aerodrome, TraderJoe, Bancor `NewConverter`, SunPump, the Curve factory events | a successful (neither reverted nor failed) CREATE or CREATE2 call of the same transaction created the key, and its caller is the event's emitter or a deployer `params` names for that emitter |
-| Curve direct StableSwap deployment | always: its key is the contract the transaction itself deployed |
+| A pool that is a contract: Uniswap V1, V2, V3 (and Kyber Elastic), Aerodrome, TraderJoe, Bancor `NewConverter`, SunPump | a successful (neither reverted nor failed) CREATE or CREATE2 call created the key as a direct child of the call that emitted the event, with the emitter as caller; or a deployer `params` names for that emitter created it, in a call the emitter made from that same call |
+| Curve factory events (`PlainPoolDeployed`, `MetaPoolDeployed`, `CryptoPoolDeployed`) | the event names no pool, so the key is the one contract the emitting call created itself, other than a `CryptoPoolDeployed`'s LP token; none or several candidates drop it |
+| Curve direct StableSwap deployment (constructor arguments) | never |
 | Uniswap V4 `Initialize` | the emitter is a PoolManager `params` names, and the id is `keccak256(abi.encode(currency0, currency1, fee, tickSpacing, hooks))` of the event's own fields |
 | Balancer V3 `PoolRegistered` | the emitter is a Vault `params` names |
 
+Binding the CREATE to the emitting call, not just to the transaction, matters
+when one transaction creates several pools: a contract that re-enters a
+factory, or calls it twice, cannot have one call's event verified by another
+call's CREATE. `dex/pools` keys a Curve factory event by the transaction's
+first CREATE instead, which a re-entrant coin (the old Curve factory calls the
+coin's `approve` between creating a pool and logging it) or the crypto
+factory's LP token makes another contract; this package keys it by the pool,
+so the two can differ for those pools.
+
 A transaction without call traces proves no contract creation, so its
-contract pools are dropped; this package needs blocks with call traces
-(Firehose Extended blocks). `project` in `src/lib.rs` returns the dropped
+contract pools and Curve factory pools are dropped; this package needs blocks
+with call traces (Firehose Extended blocks). `project` in `src/lib.rs` returns the dropped
 entries by reason with the entries, and the WASM module logs the counts of a
 block that dropped any.
 
@@ -56,8 +69,27 @@ How each rule was checked against the protocols' own contracts (read offline):
   factory uses `create_with_code_of`; Kyber Elastic's factory runs CREATE2 in
   `BaseSplitCodeFactory._create`; Aerodrome's `PoolFactory` and TraderJoe's
   `LBFactory` clone deterministically from the factory; Curve's factories use
-  `create_forwarder_to`. A factory behind a proxy runs CREATE in the proxy's
-  context, which is also the log's emitter.
+  `create_forwarder_to`. Each runs the CREATE in the same call that logs the
+  creation. A factory behind a proxy runs CREATE in the proxy's context,
+  which is also the log's emitter.
+- **Curve factory events:** the old factory's `deploy_plain_pool` and
+  `deploy_metapool` create the pool with `create_forwarder_to`, call the
+  coins' `approve`, then log; the crypto factory's `deploy_pool` creates the
+  LP token, then the pool, then logs `CryptoPoolDeployed` naming the token.
+- **Curve constructor arguments:** `dex/pools` reads the last eight words of
+  any deployment's input as 3pool's constructor (`_owner`, `_coins[3]`,
+  `_pool_token`, `_A`, `_fee`, `_admin_fee`). Of the 33 pools in
+  `curvefi/curve-contract`, only 3pool has that layout. Fourteen metapools
+  (`_owner`, `_coins[2]`, `_pool_token`, `_base_pool`, `_A`, `_fee`,
+  `_admin_fee`) have the same eight types, so they read as 3-coin pools whose
+  third coin is the LP token; the seven 2-coin pools with an owner (stETH
+  among them) have seven words, so the reader takes the word before them as
+  the owner and the owner as coin 0. Zero-padded address words and the
+  bounds (`_A` ≤ `MAX_A`, `_fee` ≤ `MAX_FEE`, `_admin_fee` ≤
+  `MAX_ADMIN_FEE`) pass every metapool, and a 2-coin pool whenever the word
+  before its arguments starts with 12 zero bytes; any other contract whose
+  input ends in eight such words reads the same way. No check on the input
+  alone tells these apart, so the entries are dropped.
 - **A separate deployer:** PancakeSwap V3's factory logs `PoolCreated`, but
   `PancakeV3PoolDeployer.deploy` (callable by the factory only) runs the
   CREATE2. Without its `deployers` entry these pools are dropped.
@@ -101,11 +133,11 @@ A chain without a protocol sets its list empty.
   `NewConverter`, but a typed converter factory runs the CREATE, so these are
   dropped unless a `deployers` entry names that pair. `FeaturesAddition` is
   never kept: `ContractFeatures` logs a contract it did not create.
-- **Curve `CryptoPoolDeployed`:** `dex/pools` keys a Curve factory event by
-  the transaction's first CREATE, kept from v0.8.0. The crypto factory creates
-  the LP token before the pool, so the entry is keyed by the token, not the
-  pool. It verifies (the factory created the token), so this package writes
-  it as `dex/pools` does.
+- **Curve pools deployed directly** (3pool and the other pools of
+  `curvefi/curve-contract`, deployed by a wallet rather than a factory): no
+  entry, since their constructor arguments cannot be verified (above). A
+  reviewed per-chain list of these pools, or Curve's registry, could add them
+  later.
 - **`dex/swaps`** reads a V4 swap's pool by id without checking that the
   swap's emitter is that pool's PoolManager. That is a separate change.
 - **SunPump** is a Tron protocol; its rule is the generic one and was not
@@ -129,14 +161,26 @@ encoding follows `dex/foundational-store`'s `push_pool_entry`.
 `cargo test -p dex-pools -p dex-pool-store` covers each rule with synthetic
 blocks whose topic 0 is the Keccak-256 of the event signature: real creations
 kept; a forged `PairCreated` ahead of the real one dropped while the real one
-wins; creations without their CREATE, by a reverted or failed CREATE, by
-another contract, or in a transaction without call traces dropped; a
-configured deployer kept and an unconfigured one dropped; V4 from a foreign
-emitter, with a mismatched id, and with an out-of-range fee or tickSpacing
-dropped, and with a negative tickSpacing kept; Balancer V3 from a foreign
-Vault dropped; with everything verified, output equal to `dex_pools::project`
-in order and first writer; the params' strictness and the entries' encoding.
-No captured-block fixture or live run backs this package yet.
+wins; creations without their CREATE, of another address, by a reverted or
+failed CREATE, by another contract, outside the emitting call, or in a
+transaction without call traces dropped; a configured deployer kept, and one
+configured for another factory, unconfigured, or called from another call
+dropped; V4 from a foreign emitter, with a mismatched id, and with an
+out-of-range fee or tickSpacing dropped, and with a negative tickSpacing, the
+dynamic-fee flag `0x800000` or the largest static fee kept; Balancer V3 from a
+foreign Vault dropped; Curve constructor entries dropped (non-Curve init
+code, a 2-coin layout, a metapool layout, 3pool) while a later creation of the
+same address is kept; Curve factory pools keyed by the emitting call's own
+CREATE, a re-entrant `deploy_metapool` keyed per call, a `CryptoPoolDeployed`
+keyed by the pool and not its LP token, and none or several candidates
+dropped; with everything verified, output equal to `dex_pools::project` in
+order and first writer; the params' strictness and the entries' encoding.
+Each of these mutations of the rules fails a test: dropping the created
+address check, the emitting-call binding, the deployer call's binding, the
+Curve factory pool's binding or its LP-token exclusion, rejecting 3-byte fees,
+and writing `project`'s Curve constructor entry after the logs.
+
+No captured block or live run backs this package yet.
 
 ## Build
 
