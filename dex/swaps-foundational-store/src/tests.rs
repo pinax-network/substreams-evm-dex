@@ -93,8 +93,8 @@ fn answer(entries: Vec<QueriedEntry>) -> QueriedEntries {
 }
 
 /// A hosted Foundational Store fed with `map_pool_entries` for Ethereum, the
-/// first writer of a key winning, answering `get` at the block it last
-/// processed.
+/// first writer of a key winning, answering `get_first` once it has processed
+/// the block.
 #[derive(Default)]
 struct Store(HashMap<Vec<u8>, Entry>);
 
@@ -102,8 +102,9 @@ impl Store {
     fn process(&mut self, block: &Block) {
         let verification = parse_params(ETHEREUM_PARAMS).unwrap();
         let (entries, _) = dex_pool_store::project(block, &verification).unwrap();
-        // `get` returns a key's value at the block, so it relies on the store
-        // keeping only the first: the server skips a key that has any value.
+        // The store keeps a key's first value because the pool store sets
+        // `if_not_exist`: without it, the server's cache would answer with a
+        // later write.
         assert!(entries.entries.is_empty() || entries.if_not_exist);
         for entry in entries.entries {
             let key = entry.key.as_option().unwrap().bytes.clone();
@@ -111,7 +112,7 @@ impl Store {
         }
     }
 
-    fn get(&self, keys: &[Vec<u8>]) -> QueriedEntries {
+    fn get_first(&self, keys: &[Vec<u8>]) -> QueriedEntries {
         answer(
             keys.iter()
                 .map(|key| match self.0.get(key) {
@@ -127,7 +128,7 @@ impl Store {
     fn map_events(&mut self, block: &Block) -> pb::Events {
         self.process(block);
         let keys = pool_keys(block).unwrap();
-        let answer = self.get(&keys);
+        let answer = self.get_first(&keys);
         dex_swaps::project(block, &pools(keys, answer).unwrap()).unwrap()
     }
 }
@@ -180,8 +181,9 @@ fn a_pool_whose_creation_the_block_does_not_prove_has_no_swaps() {
 #[test]
 fn a_later_creation_of_the_same_pool_does_not_replace_it() {
     // A second creation of POOL that the block proves (a re-created
-    // contract), with other tokens: the pool store emits it, the store keeps
-    // the first, and swaps keep the first tokens.
+    // contract), with other tokens: the pool store emits it, the simulated
+    // store, like the server's `if_not_exist`, keeps the first, and swaps
+    // keep the first tokens.
     let mut store = Store::default();
     store.map_events(&block(vec![creation(FACTORY)]));
     let again = block(vec![creation_of(FACTORY, [0x20, 0x21])]);
@@ -214,6 +216,9 @@ fn keys_are_the_ones_project_reads_sorted() {
 fn a_successful_transaction_without_a_receipt_fails_the_block() {
     let error = pool_keys(&block(vec![swap(), without_receipt(swap())])).unwrap_err().to_string();
     assert_eq!(error, "successful transaction has no receipt");
+    // A failed transaction is not read, receipt or not.
+    let keys = pool_keys(&block(vec![swap(), without_receipt(failed(swap()))])).unwrap();
+    assert_eq!(keys, vec![addr(POOL)]);
 }
 
 #[test]

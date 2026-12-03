@@ -3,12 +3,12 @@
 //!
 //! The store holds the `map_pool_entries` entries of `dex/pool-store` v0.9.0:
 //! each verified pool's tokens and factory, keyed by its raw address (Uniswap
-//! V4: its 32-byte pool id). Each block makes one batched `get` query, at the
-//! block, for the keys [`dex_swaps::project`] reads ([`pool_keys`]), and
-//! [`pools`] turns the answer into the map `project` takes, as substreams-evm
-//! `dex-swaps` v0.7.0 read `evm_dex_foundational_store@v0.6.0` (with
-//! `get_first`; the README says why this differs). The decoding is
-//! `dex-swaps`' own. The `map_events` handler exists only in the WASM build.
+//! V4: its 32-byte pool id). Each block makes one batched `get_first` query
+//! for the keys [`dex_swaps::project`] reads ([`pool_keys`]), and [`pools`]
+//! turns the answer into the map `project` takes, as substreams-evm
+//! `dex-swaps` v0.7.0 read `evm_dex_foundational_store@v0.6.0`. The decoding
+//! is `dex-swaps`' own. The `map_events` handler exists only in the WASM
+//! build.
 
 use std::collections::HashMap;
 
@@ -98,14 +98,16 @@ mod handler {
     use super::*;
     use substreams::store::FoundationalStore;
 
-    /// One `get` query per block, at this block, for every key `project`
-    /// reads. The Substreams host answers once the store has processed this
-    /// block, with the values written at or before it: a pool created in it is
-    /// found and one created later is not, as with `store_pools`.
+    /// One `get_first` query per block for every key `project` reads: each
+    /// key's first value, whatever block stored it. The Substreams host
+    /// answers once the store has processed this block, so a pool created in
+    /// it is found, as with `store_pools`. Not `get`: the store server writes
+    /// an entry it flushed while following the head at the flush's block,
+    /// so `get` would miss it for the blocks before (README, "Why not `get`").
     #[substreams::handlers::map]
     fn map_events(block: eth::Block, store: FoundationalStore) -> Result<pb::Events, Error> {
         let keys = pool_keys(&block)?;
-        let answer = store.get(&keys);
+        let answer = store.get_first(&keys);
         dex_swaps::project(&block, &pools(keys, answer)?)
     }
 }

@@ -30,11 +30,18 @@ store endpoint), so the store must be registered under exactly this name:
 | Output module | `map_pool_entries` |
 | Value type | `dex.foundational_store.v1.Pool` |
 
-The store server labels every value it returns with the value type it is
-configured with, not the type the package wrote, so a store configured with
-another type fails every block that finds a pool. A store the tier1 cannot
-query fails no block: the Substreams host retries the query every 100 ms until
-the request ends, so the request stalls instead.
+The store server stamps its configured value type on the values it has
+flushed to disk. Values still in its fork-aware cache, above its last
+irreversible block, keep the type the package wrote. A store configured with
+another type therefore passes a check at the head and fails every block of
+flushed history that finds a pool: check it on a block below the store's last
+irreversible block.
+
+A store the tier1 cannot query fails no block either. A name the tier1 has not
+registered is dialled as if it were an endpoint. The request then fails at the
+start ("failed to connect remotely to foundational store") or stalls: the
+Substreams host retries each query, up to 30 s per attempt and 100 ms apart,
+until the request ends.
 
 The name stays `@v0.9.0` across this repository's later releases while the
 pool store's module hash is unchanged (CI checks it). A pool store with a new
@@ -42,15 +49,38 @@ hash is a new store, with a new name and a new full-history backfill.
 
 ## The query
 
-Per block, `map_events` makes one `get` query, at the block, for the keys
+Per block, `map_events` makes one `get_first` query for the keys
 `dex_swaps::project` reads (`dex_swaps::pool_keys`: every receipt-log emitter,
 plus the pools named by Uniswap V4 and Balancer V3 swaps and the SunPump trade
 tokens), sorted. A block without logs makes no query, and a block with a
-successful transaction without a receipt fails, as in `dex/swaps`. The
-Substreams host answers once the store has processed the block, and the store
-answers with the value written at or before it, so a pool created in the same
-block is found and one created later is not, as with `store_pools` (from the
+successful transaction without a receipt fails, as in `dex/swaps`.
+`get_first` answers with each key's first value, whatever block stored it.
+The Substreams host answers once the store has processed the block, so a pool
+created in the same block is found, as with `store_pools` (from the
 Substreams host and store server code; not yet run against a live store).
+
+The store must run the server's default backend, Badger with time traversal,
+as Pinax's stores do. On a Postgres store `get_first` is a range query
+(`key >= $1`), whose answer can be another key's value, labelled with the
+requested key.
+
+**Why not `get`**, which answers at the block. The store server (v0.2.3)
+writes an entry that arrives while it follows the head at the irreversible
+block of the flush that stores it, not at the block that created it. `get`
+then misses a pool created at block C and flushed at block L for every block
+from C to L-1, so a backfill or a consumer running behind would lose the
+swaps on it there. `get_first` finds it at every block. In exchange, a
+consumer running behind the store also sees a pool at blocks before its
+creation. That matters only for an address that emitted a DEX event before its
+pool was created there.
+
+**Fake pools.** The store keeps one value per pool address, its first
+verified creation. The pool store writes only creations the block proves,
+each key at most once per block, with `if_not_exist`. The store server then
+skips a key that already has a value, in the store and in its fork-aware
+cache. Without `if_not_exist`, the cache would answer `get_first` at the head
+with a later write. This holds for a store built entirely by server v0.2.3 or
+later: its changelog asks for earlier stores to be reprocessed.
 
 | Answer for a key | Effect |
 | --- | --- |
@@ -65,31 +95,17 @@ every swap.
 ## Differences from v0.7.0
 
 substreams-evm `dex-swaps` v0.7.0 read `evm_dex_foundational_store@v0.6.0`
-the same way, one batched query per block, except:
+the same way, one batched `get_first` query per block, except:
 
-- **`get`, not `get_first`.** `get` is an exact lookup at the block on every
-  store backend. `get_first` is not. On a Badger store with time traversal
-  (the server's default) it returns the key's first value whatever the block,
-  so a backfill running behind the store can see a pool created later. On a
-  Postgres store it is a range query (`key >= $1`), whose answer can be
-  another key's value, labelled with the requested key. At the head, on a
-  Badger store, the two give the same pools.
-
-  Neither can return a value written after a pool's first one, such as a
-  fake creation for an existing pool, because the store never holds one. The
-  pool store writes only creations the block proves, each key at most once
-  per block, with `if_not_exist`. The store server (v0.2.0 and later) then
-  skips a key that has any stored value, and its fork-aware cache skips a key
-  that it or the store already holds. Each pool address keeps its first
-  verified value, and `get` returns it from the pool's creation block on, as
-  `get_first` would.
 - **An unexpected answer fails the block.** v0.7.0 left the pool out for any
   answer but a found `Pool` that decodes, and read a short answer only as far
   as it went.
 - **Sorted keys.** v0.7.0 queried them in hash-set order.
-- **The store and the decoding.** The v0.6.0 store held every pool creation
-  `dex-swaps-pools` decodes, this one only those the block proves (next
-  section). The decoding is `dex/swaps`, the port of v0.8.0.
+- **The store and the decoding.** The v0.6.0 store (`evm-dex-foundational-store`'s
+  `map_entries`) held every pool creation its per-protocol packages decode, so
+  a fake creation could be a pool's first value. This one holds only the
+  creations the block proves (next section). The decoding is `dex/swaps`, the
+  port of v0.8.0.
 
 ## Differences from `dex/swaps`
 
