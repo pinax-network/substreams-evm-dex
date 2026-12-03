@@ -25,6 +25,7 @@ Sibling repositories:
 | [`dex/pool-state`](dex/pool-state/README.md) (`dex_pool_state` v0.2.0) | `map_events` | `dex.pool_state.v1.BlockPoolState`: Uniswap V2 reserves and ordered V3 pool changes from Extended blocks |
 | `dex/<protocol>` (14 packages, v0.9.0) | `map_events` | every raw event of one protocol, as `<protocol>.v1.Events`: [`aerodrome`](dex/aerodrome/README.md), [`balancer`](dex/balancer/README.md), [`bancor`](dex/bancor/README.md), [`cow`](dex/cow/README.md), [`curvefi`](dex/curvefi/README.md), [`dodo`](dex/dodo/README.md), [`kyber-elastic`](dex/kyber-elastic/README.md), [`sunpump`](dex/sunpump/README.md), [`traderjoe`](dex/traderjoe/README.md), [`uniswap-v1`](dex/uniswap-v1/README.md) to [`uniswap-v4`](dex/uniswap-v4/README.md), [`woofi`](dex/woofi/README.md) |
 | [`dex/foundational-store`](dex/foundational-store/README.md) (`evm_dex_foundational_store` v0.9.0) | `map_entries` (imports 11 protocol packages) | `sf.substreams.foundational_store.model.v2.SinkEntries`: each pool's tokens and factory, first writer wins, for a foundational store |
+| [`dex/pool-store`](dex/pool-store/README.md) (`evm_dex_pool_store` v0.9.0) | `map_pool_entries` (params: the chain's trusted PoolManagers, Vaults and pool deployers) | `sf.substreams.foundational_store.model.v2.SinkEntries`: the `dex/pools` creations the block proves, in its write order, first writer wins, for a hosted Foundational Store |
 
 ```
 sf.ethereum.type.v2.Block ──▶ dex_pools:store_pools ──┐
@@ -124,6 +125,10 @@ v0.5.0 today: check parity against its tables before the Token API switches.
   120,000 synthetic cases for `db_out`, and 120,000 synthetic blocks (about
   1.8M outputs) for the protocol packages. The schema loads in
   clickhouse-local. No captured blocks yet, and nothing is live-qualified.
+- **New, not ported.** `dex/pool-store` and `dex_pools::project_verified`
+  ([issue #10](https://github.com/pinax-network/substreams-evm-dex/issues/10))
+  keep only the pool creations a block proves; `project`, `store_pools` and
+  `map_pools` are unchanged.
 - **Questionable v0.8.0 behaviour kept for the owner to decide.** The lists
   are in [`dex/swaps`](dex/swaps/README.md#kept-from-v080) and
   [`evm-dex`](evm-dex/README.md#kept-from-v080). Examples: a Uniswap V3 swap

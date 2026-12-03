@@ -34,7 +34,9 @@ The first writer wins: a pool is stored once and never overwritten, so
 Logs come from the successful transactions' non-reverted calls, or from the
 receipt when a transaction has no call traces. A log yields at most one pool,
 tried in the order above. Matching an event signature does not authenticate the
-emitter: any contract emitting a matching event creates a pool entry.
+emitter: any contract emitting a matching event creates a pool entry. A store
+that must not take a forged one uses the
+[verified projection](#verified-projection) instead.
 
 ## Host API
 
@@ -46,13 +48,34 @@ store holds none of them yet. The host drops the pools it already holds.
 `pools_from_deltas` is `map_pools` itself. `eth` re-exports the Firehose block
 types.
 
+## Verified projection
+
+`dex_pools::project_verified(&eth::Block, &Verification) -> Result<Verified,
+Error>` returns the same entries in the same order as `project`, keeping only
+those the block proves; `Verified::dropped` counts the others by reason. With
+every entry verified, its pools equal `project`'s. The first-writer rule
+applies after verification, so a forged entry never keeps a later real one
+out.
+
+| Creation | Kept when |
+| --- | --- |
+| A pool that is a contract (Uniswap V1/V2/V3, Kyber Elastic, Aerodrome, TraderJoe, Bancor, SunPump, the Curve factory events) | a successful CREATE or CREATE2 call of the same transaction created the key, and its caller is the event's emitter or a deployer `Verification::deployers` names for it; never in a transaction without call traces |
+| Curve direct StableSwap deployment | always: the key is the contract the transaction deployed |
+| Uniswap V4 `Initialize` | the emitter is in `Verification::uniswap_v4_pool_managers`, and the id is `keccak256(abi.encode(PoolKey))` of the event's fields |
+| Balancer V3 `PoolRegistered` | the emitter is in `Verification::balancer_v3_vaults` |
+
+[`dex/pool-store`](../pool-store/README.md) writes these entries to a
+Foundational Store and records how each rule was checked against the
+protocols' contracts. `store_pools`, `map_pools` and `project` are unchanged.
+
 ## Port from v0.8.0
 
 Every source file comes from substreams-evm `9663b25` (tag `evm-dex-v0.8.0`):
 
 | File | Source | Changes |
 | --- | --- | --- |
-| `src/lib.rs` | `dex-swaps-pools/src/lib.rs` | handlers in a wasm32-only module; extraction moved into `project` and `pools_from_deltas` for the host; `CallType` comparisons on buffa's `EnumValue`; a missing receipt is an error instead of a panic |
+| `src/lib.rs` | `dex-swaps-pools/src/lib.rs` | handlers in a wasm32-only module; extraction moved into `project` and `pools_from_deltas` for the host, per transaction (`trx_entries`); `CallType` comparisons on buffa's `EnumValue`; a missing receipt is an error instead of a panic |
+| `src/verify.rs` | new | `project_verified` ([issue #10](https://github.com/pinax-network/substreams-evm-dex/issues/10)) |
 | `src/curvefi.rs` | `dex-swaps-pools/src/curvefi.rs` | `CallType` comparisons on buffa's `EnumValue` |
 | `src/{aerodrome,balancer,bancor,kyber,sunpump,traderjoe,uniswap}.rs` | same names | none |
 | `substreams.yaml` | `dex-swaps-pools/substreams.yaml` | package `dex_pools` (was `dex_swaps_pools`), version v0.9.0, repository paths; same modules |

@@ -1,0 +1,16 @@
+[package]
+name = "dex-pool-store"
+description = "Verified DEX pool entries (tokens and factory) for a hosted Foundational Store"
+edition = { workspace = true }
+version = "0.9.0"
+license = { workspace = true }
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+substreams = { workspace = true }
+dex-pools = { path = "../pools" }
+
+[dev-dependencies]
+common = { path = "../../common", features = ["testing"] }

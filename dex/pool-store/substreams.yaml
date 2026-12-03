@@ -1,0 +1,37 @@
+specVersion: v0.1.0
+package:
+  name: evm_dex_pool_store
+  version: v0.9.0
+  url: https://github.com/pinax-network/substreams-evm-dex
+  description: |
+    Verified DEX pool entries (tokens[] plus factory) for a hosted Foundational
+    Store: the pool creations dex-pools decodes, keeping only those the block
+    proves (dex_pools::project_verified).
+binaries:
+  default:
+    type: wasm/rust-v1
+    file: ../../target/wasm32-unknown-unknown/release/dex_pool_store.wasm
+protobuf:
+  files: [foundational-store.proto]
+  importPaths: [../../proto/v1/dex]
+  descriptorSets:
+    - module: buf.build/streamingfast/substreams-foundational-store@f3ab5976b9ba4f9bac28b26271fca7d7
+  excludePaths: [sf/substreams, google]
+modules:
+  # key   = raw pool bytes: the 20-byte pool address, or the 32-byte Uniswap V4
+  #         pool id
+  # value = google.protobuf.Any of dex.foundational_store.v1.Pool { tokens[], factory }
+  # policy = if_not_exist (the first writer wins)
+  - name: map_pool_entries
+    kind: map
+    inputs:
+      - params: string
+      - source: sf.ethereum.type.v2.Block
+    output:
+      type: proto:sf.substreams.foundational_store.model.v2.SinkEntries
+network: mainnet
+params:
+  # Ethereum: the Uniswap V4 PoolManager, the Balancer V3 Vault, and the
+  # PancakeSwap V3 factory with its pool deployer. Other chains override all
+  # three; see README.md.
+  map_pool_entries: "uniswap_v4_pool_managers=0x000000000004444c5dc75cb358380d2e3de08a90&balancer_v3_vaults=0xba1333333333a1ba1108e8412f11850a5c319ba9&deployers=0x0bfbcf9fa4f9c56b0f40a671ad40e0805a091865:0x41ff9aa7e16b8b1a8a8dc4f0efacd93d02d071c9"

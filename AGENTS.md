@@ -43,6 +43,9 @@ and taking over the DEX code of `pinax-network/substreams-evm`.
   from v0.8.0").
 - Both keep it for every block v0.8.0 accepts; the one exception is in
   [Accepted differences from v0.8.0](dex/swaps/README.md#accepted-differences-from-v080).
+- `dex_pools::project_verified` (`dex/pools/src/verify.rs`) and
+  `dex/pool-store` are new, not ported (issue #10): they filter `dex/pools`'s
+  entries and never change what `project`, `store_pools` or `map_pools` emit.
 
 ## Toolchain and validation
 
