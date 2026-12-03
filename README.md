@@ -21,6 +21,7 @@ Sibling repositories:
 | [`dex/pools`](dex/pools/README.md) (`dex_pools` v0.9.0) | `store_pools`, `map_pools` | `dex.foundational_store.v1`: each pool's tokens and factory, stored first-writer-wins by pool address, and `Pools`, the pools first created in a block |
 | [`dex/pool-registry`](dex/pool-registry/README.md) (`dex_pool_registry` v0.9.0) | Native library only | Bounded first-writer metadata, seed fingerprint/completeness, staged block updates and atomic undo/finality |
 | [`dex/swaps`](dex/swaps/README.md) (`dex_swaps` v0.9.0) | `map_events` (imports `dex_pools`) | `dex.swaps.v1.Events`: `Swap`, `SwapFee` and `Initialize` per transaction, for every supported protocol |
+| [`dex/swaps-foundational-store`](dex/swaps-foundational-store/README.md) (`dex_swaps_foundational_store` v0.9.0) | `map_events` (reads the Foundational Store `evm_dex_pool_store@v0.9.0`) | `dex.swaps.v1.Events`, as `dex/swaps`, with pools from the hosted pool store instead of `store_pools` |
 | [`evm-dex`](evm-dex/README.md) (`evm_dex` v0.9.0) | `db_out` (imports `dex_swaps`) | `DatabaseChanges` into the Token API DEX tables; the ClickHouse SQL is embedded in the package |
 | [`dex/pool-state`](dex/pool-state/README.md) (`dex_pool_state` v0.2.0) | `map_events` | `dex.pool_state.v1.BlockPoolState`: Uniswap V2 reserves and ordered V3 pool changes from Extended blocks |
 | `dex/<protocol>` (14 packages, v0.9.0) | `map_events` | every raw event of one protocol, as `<protocol>.v1.Events`: [`aerodrome`](dex/aerodrome/README.md), [`balancer`](dex/balancer/README.md), [`bancor`](dex/bancor/README.md), [`cow`](dex/cow/README.md), [`curvefi`](dex/curvefi/README.md), [`dodo`](dex/dodo/README.md), [`kyber-elastic`](dex/kyber-elastic/README.md), [`sunpump`](dex/sunpump/README.md), [`traderjoe`](dex/traderjoe/README.md), [`uniswap-v1`](dex/uniswap-v1/README.md) to [`uniswap-v4`](dex/uniswap-v4/README.md), [`woofi`](dex/woofi/README.md) |
@@ -128,7 +129,9 @@ v0.5.0 today: check parity against its tables before the Token API switches.
 - **New, not ported.** `dex/pool-store` and `dex_pools::project_verified`
   ([issue #10](https://github.com/pinax-network/substreams-evm-dex/issues/10))
   keep only the pool creations a block proves; `project`, `store_pools` and
-  `map_pools` are unchanged.
+  `map_pools` are unchanged. `dex/swaps-foundational-store` reads those
+  entries from the hosted store `evm_dex_pool_store@v0.9.0`, as substreams-evm
+  `dex-swaps` v0.7.0 read its store.
 - **Questionable v0.8.0 behaviour kept for the owner to decide.** The lists
   are in [`dex/swaps`](dex/swaps/README.md#kept-from-v080) and
   [`evm-dex`](evm-dex/README.md#kept-from-v080). Examples: a Uniswap V3 swap
@@ -138,8 +141,9 @@ v0.5.0 today: check parity against its tables before the Token API switches.
   (formerly substreams-evm-extended). The owner's hold on its live checks
   stays in force.
 
-Next: a CI job that checks committed package hashes,
-captured-block fixtures and the `v0.9.0` release.
+Next: CI checks of captured-block fixtures and of every package's hash
+against its release. The release workflow checks only the pool store's
+`map_pool_entries` hash so far.
 
 See [AGENTS.md](AGENTS.md) for the rules of this repository.
 

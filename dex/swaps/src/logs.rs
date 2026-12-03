@@ -17,7 +17,7 @@ pub(crate) type PoolMetadataMap = HashMap<Vec<u8>, Pool>;
 /// V3 swaps and the tokens of SunPump trades. Other pools named only in an
 /// event (a V4 `Initialize`, a Balancer `AggregateSwapFeePercentageChanged`)
 /// are found only if one of these also names them, as in v0.8.0.
-pub(crate) fn collect_log_addresses(block: &Block) -> HashSet<Vec<u8>> {
+pub fn collect_log_addresses(block: &Block) -> HashSet<Vec<u8>> {
     let mut addresses = HashSet::new();
 
     for log in block.logs() {

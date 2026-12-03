@@ -145,7 +145,7 @@ fn decode_log(tx: &TransactionTrace, log: &Log, pools: &PoolMetadataMap, diagnos
 }
 
 // Only the WASM build exports the package's map_events.
-#[cfg(target_arch = "wasm32")]
+#[cfg(all(target_arch = "wasm32", not(feature = "without-handler")))]
 #[allow(clippy::not_unsafe_ptr_arg_deref)]
 mod handler {
     use super::*;
@@ -173,3 +173,18 @@ mod test_support;
 
 #[cfg(test)]
 mod tests;
+
+// Last in the file: an item above the handler would move the WASM's panic
+// locations, and with them the released dex_swaps module hash.
+
+/// The keys [`project`] looks up for `block`, each once: every emitting
+/// address of a successful transaction's receipt logs, plus the pool ids of
+/// Uniswap V4 and Balancer V3 swaps and the tokens of SunPump trades. A
+/// caller that answers lookups in one batch, such as a Foundational Store
+/// query, fetches these and passes the answers to [`project`] as a map.
+///
+/// # Panics
+///
+/// When a successful transaction has no receipt, for which [`project`]
+/// returns an error instead: check the receipts first.
+pub use logs::collect_log_addresses as pool_keys;

@@ -8,6 +8,12 @@ license = { workspace = true }
 [lib]
 crate-type = ["cdylib", "rlib"]
 
+[features]
+# Leaves out the WASM map_events handler, for a crate that links dex-swaps
+# into a WASM with its own map_events (dex/swaps-foundational-store). Not a
+# default: enabling a feature changes the dex_swaps WASM and its module hash.
+without-handler = []
+
 [dependencies]
 substreams = { workspace = true }
 substreams-abis = { workspace = true }
