@@ -20,7 +20,8 @@ Sibling repositories:
 | --- | --- | --- |
 | [`dex/pools`](dex/pools/README.md) (`dex_pools` v0.9.0) | `store_pools`, `map_pools` | `dex.foundational_store.v1`: each pool's tokens and factory, stored first-writer-wins by pool address, and `Pools`, the pools first created in a block |
 | [`dex/pool-registry`](dex/pool-registry/README.md) (`dex_pool_registry` v0.9.0) | Native library only | Bounded first-writer metadata, seed fingerprint/completeness, staged block updates and atomic undo/finality |
-| [`dex/swaps`](dex/swaps/README.md) (`dex_swaps` v0.9.0) | `map_events` (imports `dex_pools`) | `dex.swaps.v1.Events`: `Swap`, `SwapFee` and `Initialize` per transaction, for every supported protocol |
+| [`dex/swaps`](dex/swaps/README.md) (`dex_swaps` v0.9.0) | `map_events` (imports `dex_pools`) | `dex.swaps.v1.Events`: `Swap`, `SwapFee` and `Initialize` per transaction, for the original 14 protocols |
+| [`dex/venue-swaps`](dex/venue-swaps/README.md) (`dex_venue_swaps` v0.9.0) | `store_venue_pools`, `map_events` | Unichain swaps for Velodrome Slipstream, DYORSwap V2 and reviewed EulerSwap and ERC-4626 hooks, with a separate pool store |
 | [`dex/swaps-foundational-store`](dex/swaps-foundational-store/README.md) (`dex_swaps_foundational_store` v0.9.0) | `map_events` (reads the Foundational Store `evm_dex_pool_store@v0.9.0`) | `dex.swaps.v1.Events`, as `dex/swaps`, with pools from the hosted pool store instead of `store_pools` |
 | [`evm-dex`](evm-dex/README.md) (`evm_dex` v0.9.0) | `db_out` (imports `dex_swaps`) | `DatabaseChanges` into the Token API DEX tables; the ClickHouse SQL is embedded in the package |
 | [`dex/pool-state`](dex/pool-state/README.md) (`dex_pool_state` v0.2.0) | `map_events` | `dex.pool_state.v1.BlockPoolState`: Uniswap V2 reserves and ordered V3 pool changes from Extended blocks |
@@ -41,6 +42,10 @@ Elastic, SunPump (Tron), TraderJoe, Uniswap V1, V2, V3 and V4, and WOOFi.
 `dex/pools` records pool creations for the same list except CoW, DODO and
 WOOFi, which have no pools. [`dex/swaps`](dex/swaps/README.md#protocols)
 lists the events read for each protocol.
+
+The optional [Unichain package](dex/venue-swaps/README.md) extends the wire
+enum with IDs 15–18. When combining outputs, prefer these venue-specific swaps
+at matching block log positions to avoid double counting.
 
 ## ClickHouse tables (`evm-dex`)
 
