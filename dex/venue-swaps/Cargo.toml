@@ -10,7 +10,9 @@ crate-type = ["cdylib", "rlib"]
 
 [dependencies]
 substreams = { workspace = true }
-substreams-abis = { workspace = true }
+# Only the venue packages use the newer bindings. The shared workspace pin
+# is an input to the released pool-store and Token API modules.
+substreams-abis = { git = "https://github.com/pinax-network/substreams-abis.git", tag = "v2.2.0" }
 substreams-ethereum = { workspace = true }
 common = { path = "../../common" }
 proto = { path = "../../proto" }

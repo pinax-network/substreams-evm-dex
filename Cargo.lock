@@ -9,7 +9,7 @@ dependencies = [
  "common",
  "proto",
  "substreams",
- "substreams-abis",
+ "substreams-abis 2.0.0",
  "substreams-ethereum",
 ]
 
@@ -38,7 +38,7 @@ dependencies = [
  "common",
  "proto",
  "substreams",
- "substreams-abis",
+ "substreams-abis 2.0.0",
  "substreams-ethereum",
 ]
 
@@ -49,7 +49,7 @@ dependencies = [
  "common",
  "proto",
  "substreams",
- "substreams-abis",
+ "substreams-abis 2.0.0",
  "substreams-ethereum",
 ]
 
@@ -181,7 +181,7 @@ dependencies = [
  "common",
  "proto",
  "substreams",
- "substreams-abis",
+ "substreams-abis 2.0.0",
  "substreams-ethereum",
 ]
 
@@ -217,7 +217,7 @@ dependencies = [
  "common",
  "proto",
  "substreams",
- "substreams-abis",
+ "substreams-abis 2.0.0",
  "substreams-ethereum",
 ]
 
@@ -270,7 +270,7 @@ dependencies = [
  "buffa",
  "proto",
  "substreams",
- "substreams-abis",
+ "substreams-abis 2.0.0",
  "substreams-ethereum",
 ]
 
@@ -290,7 +290,7 @@ dependencies = [
  "buffa",
  "proto",
  "substreams",
- "substreams-abis",
+ "substreams-abis 2.0.0",
  "substreams-ethereum",
  "tiny-keccak",
 ]
@@ -307,7 +307,7 @@ dependencies = [
  "serde_json",
  "sha2",
  "substreams",
- "substreams-abis",
+ "substreams-abis 2.0.0",
  "substreams-database-change",
  "substreams-ethereum",
  "tiny-keccak",
@@ -333,7 +333,7 @@ dependencies = [
  "proto",
  "serde_json",
  "substreams",
- "substreams-abis",
+ "substreams-abis 2.2.0",
  "substreams-ethereum",
  "tiny-keccak",
 ]
@@ -355,7 +355,7 @@ dependencies = [
  "common",
  "proto",
  "substreams",
- "substreams-abis",
+ "substreams-abis 2.0.0",
  "substreams-ethereum",
 ]
 
@@ -562,7 +562,7 @@ dependencies = [
  "common",
  "proto",
  "substreams",
- "substreams-abis",
+ "substreams-abis 2.0.0",
  "substreams-ethereum",
 ]
 
@@ -896,6 +896,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "substreams-abis"
+version = "2.2.0"
+source = "git+https://github.com/pinax-network/substreams-abis.git?tag=v2.2.0#b19a37817277ca6ee61ce36af604f58ad99f3689"
+dependencies = [
+ "ethabi",
+ "num-bigint",
+ "substreams",
+ "substreams-ethereum",
+]
+
+[[package]]
 name = "substreams-database-change"
 version = "5.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -986,7 +997,7 @@ dependencies = [
  "common",
  "proto",
  "substreams",
- "substreams-abis",
+ "substreams-abis 2.0.0",
  "substreams-ethereum",
 ]
 
@@ -1085,7 +1096,7 @@ dependencies = [
  "common",
  "proto",
  "substreams",
- "substreams-abis",
+ "substreams-abis 2.0.0",
  "substreams-ethereum",
 ]
 
@@ -1132,7 +1143,7 @@ dependencies = [
  "common",
  "proto",
  "substreams",
- "substreams-abis",
+ "substreams-abis 2.0.0",
  "substreams-ethereum",
 ]
 
@@ -1143,7 +1154,7 @@ dependencies = [
  "common",
  "proto",
  "substreams",
- "substreams-abis",
+ "substreams-abis 2.0.0",
  "substreams-ethereum",
 ]
 
@@ -1154,7 +1165,7 @@ dependencies = [
  "common",
  "proto",
  "substreams",
- "substreams-abis",
+ "substreams-abis 2.0.0",
  "substreams-ethereum",
 ]
 
@@ -1165,7 +1176,7 @@ dependencies = [
  "common",
  "proto",
  "substreams",
- "substreams-abis",
+ "substreams-abis 2.0.0",
  "substreams-ethereum",
 ]
 
@@ -1235,7 +1246,7 @@ dependencies = [
  "common",
  "proto",
  "substreams",
- "substreams-abis",
+ "substreams-abis 2.0.0",
  "substreams-ethereum",
 ]
 

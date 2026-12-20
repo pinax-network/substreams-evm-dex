@@ -54,9 +54,18 @@ corresponding dataset labels. The protobuf carries the numeric ID.
   The swap's factory is the manager and its pool is the 32-byte ID.
 - EulerSwap's `Swap` must pay the manager. The four input/output fields give
   the **net amounts reported by the hook**. Gross wallet transfers can differ.
-  The final two reserves are excluded. ERC-4626 `HookSwap` must also name
-  the pool. Its positive delta is input and its negative delta is output.
-  Ordinary nonzero V4 manager swaps and ETH/WETH wraps are outside this package.
+  The final two reserves are excluded.
+- ERC-4626 `HookSwap` must name the pool and report nonzero opposite signs.
+  The [deployed hook](https://uniscan.xyz/address/0xc92338e0713a1f38d06b77976e6bdd1928734888#code)
+  emits a positive input for exact-input swaps and a negative input for
+  exact-output swaps. To identify the input asset, require exactly one
+  ERC-20 `Transfer` of a pool currency from PoolManager to the hook in
+  the same receipt, after any previous `HookSwap` by this hook and before
+  the current one. The transfer value must equal the absolute delta for
+  that currency. Missing, conflicting or ambiguous evidence skips the swap.
+  Preserve input transfers when filtering logs for this package.
+
+Ordinary nonzero V4 manager swaps and ETH/WETH wraps are outside this package.
 
 All amounts are positive integer strings in token base units. The user is
 the transaction origin (`tx.from`). A matching signature alone cannot register
@@ -112,11 +121,28 @@ The [Unichain](tests/fixtures/unichain.json), [Aero and Aerodrome](tests/fixture
 and [PancakeSwap V3](tests/fixtures/pancake.json) fixtures retain public block hashes,
 transaction hashes and block indices for selected creations and swaps.
 The fixtures omit unrelated logs and transaction metadata unused by the tests.
+The [captured hook trade](https://uniscan.xyz/tx/0x7880405e5269e45030b6242e5ab3e4adfbf037f08fea8c1f5ccbe571014bb85c#eventlog)
+uses the USDC transfer at log 43 to resolve the swap at logs 72 and 73.
+The other transfer directions and sign combinations are synthetic test cases.
 Before expanding to another chain, verify deployed factories and activation
 blocks, review each hook and pool, capture corresponding creation and swap
 receipts, and check exclusions and overlaps there.
 
-This package is new. It uses the shared message templates, the existing
-`dex.swaps.v1` schema and the generated V2, V3 and V4 decoders from
-`substreams-abis` v2.0.0. Three additional static event layouts are checked
-directly in [decode.rs](src/decode.rs).
+## Shared ABI readers
+
+The venue packages use [substreams-abis v2.2.0](https://github.com/pinax-network/substreams-abis/tree/v2.2.0/src/dex).
+The older packages retain the workspace pin to preserve their released module
+hashes. All venue events use `match_and_decode_strict` to check the signature,
+word lengths, address padding and signed or unsigned integer widths before
+[applying venue rules](src/decode.rs).
+
+| Venue | Generated event paths under `substreams_abis::dex` |
+| --- | --- |
+| Slipstream | `velodrome::slipstream::clfactory::events::PoolCreated`, `uniswap::v3::pool::events::Swap` |
+| PancakeSwap V3 | `pancakeswap::v3::factory::events::PoolCreated`, `pancakeswap::v3::pool::events::Swap` |
+| DYORSwap V2 | `uniswap::v2::factory::events::PairCreated`, `uniswap::v2::pair::events::Swap` |
+| PoolManager | `uniswap::v4::poolmanager::events::Initialize`, `uniswap::v4::poolmanager::events::Swap` |
+| EulerSwap | `eulerswap::v1::eulerswap::events::Swap` |
+| ERC-4626 hook | `erc4626_hook::erc4626hook::events::HookSwap` |
+
+ERC-4626 input evidence uses `substreams_abis::standard::erc20::events::Transfer` from the same release.

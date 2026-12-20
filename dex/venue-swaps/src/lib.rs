@@ -19,7 +19,6 @@ use substreams::errors::Error;
 use substreams_abis::dex::pancakeswap::v3 as pancake_v3;
 use substreams_abis::dex::uniswap::{v2, v3, v4};
 pub use substreams_ethereum::pb::eth::v2 as eth;
-use substreams_ethereum::Event;
 
 use eth::{Block, Log};
 use network::Network;
@@ -78,18 +77,17 @@ pub fn project_on(chain_id: u64, block: &Block, prior: impl Fn(u64, &[u8]) -> Op
     let mut events = pb::Events::default();
     for tx in transactions(block)? {
         let mut transaction = pb::Transaction::create_transaction(tx);
-        let mut previous = None;
-        for log in &tx.receipt.logs {
+        let logs = &tx.receipt.logs;
+        for (i, log) in logs.iter().enumerate() {
             if let Some((key, pool)) = decode::creation(network, block.number, log) {
                 if prior(chain_id, &key).is_none() {
                     pools.entry(key).or_insert(pool);
                 }
-            } else if let Some(swap) = trade(network, block.number, log, previous, &tx.from, |key| {
+            } else if let Some(swap) = trade(network, block.number, log, &logs[..i], &tx.from, |key| {
                 pools.get(key).cloned().or_else(|| prior(chain_id, key))
             }) {
                 transaction.logs.push(pb::Log::create_log(log, swap.into()));
             }
-            previous = Some(log);
         }
         if !transaction.logs.is_empty() {
             events.transactions.push(transaction);
@@ -112,9 +110,9 @@ fn transactions(block: &Block) -> Result<impl Iterator<Item = &eth::TransactionT
     Ok(block.transactions())
 }
 
-fn trade(network: Network, number: u64, log: &Log, previous: Option<&Log>, user: &[u8], lookup: impl FnOnce(&[u8]) -> Option<Pool>) -> Option<pb::Swap> {
+fn trade(network: Network, number: u64, log: &Log, earlier: &[Log], user: &[u8], lookup: impl FnOnce(&[u8]) -> Option<Pool>) -> Option<pb::Swap> {
     let (venue, key, pool, amounts) = if network == Network::Unichain && log.address == MANAGER {
-        let anchor = v4::poolmanager::events::Swap::match_and_decode(log)?;
+        let anchor = v4::poolmanager::events::Swap::match_and_decode_strict(log)?;
         if !anchor.amount0.is_zero() || !anchor.amount1.is_zero() {
             return None;
         }
@@ -123,7 +121,7 @@ fn trade(network: Network, number: u64, log: &Log, previous: Option<&Log>, user:
         if pool.factory != MANAGER {
             return None;
         }
-        let amounts = decode::hook_amounts(hook, previous?, log)?;
+        let amounts = decode::hook_amounts(hook, earlier, log.block_index, &anchor.sender, &pool)?;
         (hook.venue, anchor.id.to_vec(), pool, amounts)
     } else if network != Network::Unichain && pancake_v3::pool::events::Swap::match_log(log) {
         let pool = lookup(&log.address)?;

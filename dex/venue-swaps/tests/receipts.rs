@@ -160,6 +160,31 @@ fn slipstream_requires_factory_tick_spacing_range() {
 }
 
 #[test]
+fn malformed_creation_and_hook_logs_cannot_register_or_settle() {
+    let prior = registry();
+    for name in ["create_slipstream", "euler", "multi_hook"] {
+        for mutate in [
+            (|l: &mut Log| l.topics[0][0] ^= 1) as fn(&mut Log),
+            |l| l.topics[2][0] = 1, // noncanonical indexed address
+            |l| l.topics[1].push(0),
+            |l| l.data.truncate(l.data.len() - 1),
+            |l| l.data.extend([0; 32]),
+        ] {
+            let mut block = capture(name);
+            let event_index = usize::from(name == "multi_hook"); // skip the ERC-4626 input transfer
+            logs(&mut block).truncate(event_index + 2);
+            mutate(&mut logs(&mut block)[event_index]);
+            let result = project(&block, |key| match name {
+                "create_slipstream" => None,
+                _ => prior.get(key).cloned(),
+            })
+            .unwrap();
+            assert!(result.pools.is_empty() && result.events.transactions.is_empty(), "{name}");
+        }
+    }
+}
+
+#[test]
 fn pool_creation_is_first_writer_and_never_retroactive() {
     let mut block = capture("slipstream");
     let mut late = logs(&mut block)[0].clone();
@@ -209,10 +234,102 @@ fn requires_adjacent_hook_in_same_transaction_and_zero_manager_deltas() {
         mutate(logs(&mut block));
         reject(&block);
     }
-    let mut unrelated = capture("multi_hook");
-    logs(&mut unrelated).truncate(2);
-    logs(&mut unrelated)[0].topics[1][31] ^= 1;
+    let mut unrelated = erc4626();
+    logs(&mut unrelated)[1].topics[1][31] ^= 1;
     reject(&unrelated);
+}
+
+// Preserve the transfer, HookSwap and manager anchor. Omit the later EulerSwap.
+fn erc4626() -> Block {
+    let mut block = capture("multi_hook");
+    logs(&mut block).truncate(3);
+    block
+}
+
+#[test]
+fn erc4626_direction_comes_from_the_transfer_in_both_swap_modes() {
+    let prior = registry();
+    // The first case is the capture. Vary the transferred token and signs
+    // independently to exercise the hook's other three code paths.
+    for (amount0, amount1) in [(6_949_808i128, -6_955_584i128), (-6_949_808, 6_955_584)] {
+        for (token_in, value, token_out, expected) in [(USDC, 6_949_808u64, USDT, "6955584"), (USDT, 6_955_584, USDC, "6949808")] {
+            let mut block = erc4626();
+            let raw = logs(&mut block);
+            raw[0].address = Hex::decode(token_in).unwrap();
+            raw[0].data[24..].copy_from_slice(&value.to_be_bytes());
+            for (word, amount) in raw[1].data.as_chunks_mut::<32>().0.iter_mut().zip([amount0, amount1]) {
+                word.fill(if amount < 0 { 0xff } else { 0 });
+                word[16..].copy_from_slice(&amount.to_be_bytes());
+            }
+            let events = project(&block, |k| prior.get(k).cloned()).unwrap().events;
+            let [log] = events.transactions[0].logs.as_slice() else {
+                panic!("one hook swap")
+            };
+            let Some(pb::log::Log::Swap(s)) = &log.log else { panic!("expected swap") };
+            assert_eq!(log.block_index, 73);
+            assert_eq!(Hex::encode(&s.input_token), token_in);
+            assert_eq!(s.input_amount, value.to_string());
+            assert_eq!(Hex::encode(&s.output_token), token_out);
+            assert_eq!(s.output_amount, expected);
+        }
+    }
+}
+
+#[test]
+fn erc4626_requires_unique_matching_transfer_evidence_per_call() {
+    let prior = registry();
+    let project_events = |block: &Block| project(block, |k| prior.get(k).cloned()).unwrap().events;
+    for mutate in [
+        (|l: &mut Log| l.address[0] ^= 1) as fn(&mut Log),
+        |l| l.topics[0][0] ^= 1,
+        |l| l.topics[1][31] ^= 1,
+        |l| l.topics[2][31] ^= 1,
+        |l| l.topics[2][0] = 1,
+        |l| l.data[31] ^= 1,
+    ] {
+        let mut block = erc4626();
+        mutate(&mut logs(&mut block)[0]);
+        assert!(project_events(&block).transactions.is_empty());
+    }
+
+    let mut split = erc4626();
+    let mut second = split.clone();
+    logs(&mut split).truncate(1);
+    logs(&mut second).remove(0);
+    split.transaction_traces.extend(second.transaction_traces);
+    assert!(project_events(&split).transactions.is_empty());
+
+    // The same manager also sent vault shares to the hook at log 59.
+    // Only another transfer of a pool currency makes the input ambiguous.
+    const WRAPPER: &str = "65323296e6abb90bc5214f550f3f578882358d49";
+    let expected = project_events(&erc4626());
+    for token in [WRAPPER, USDC, USDT] {
+        let mut block = erc4626();
+        let mut other = logs(&mut block)[0].clone();
+        other.block_index = 59;
+        other.address = Hex::decode(token).unwrap();
+        other.data[24..].copy_from_slice(&6_955_585u64.to_be_bytes());
+        logs(&mut block).insert(1, other);
+        if token == WRAPPER {
+            assert_eq!(project_events(&block), expected);
+        } else {
+            assert!(project_events(&block).transactions.is_empty());
+        }
+    }
+
+    let mut repeated = erc4626();
+    let mut next = logs(&mut repeated).clone();
+    for log in &mut next {
+        log.block_index += 100;
+    }
+    logs(&mut repeated).extend_from_slice(&next[1..]);
+    let events = project_events(&repeated);
+    assert_eq!(events.transactions[0].logs.len(), 1);
+    assert_eq!(events.transactions[0].logs[0].block_index, 73);
+    logs(&mut repeated).insert(3, next.remove(0));
+    let events = project_events(&repeated);
+    assert_eq!(events.transactions[0].logs.len(), 2);
+    assert_eq!(events.transactions[0].logs[1].block_index, 173);
 }
 
 #[test]
@@ -220,11 +337,12 @@ fn malformed_amounts_incomplete_and_reverted_inputs() {
     let prior = registry();
     for (name, offset) in [("slipstream", 0), ("dyor", 31), ("multi_hook", 0)] {
         let mut block = capture(name);
-        logs(&mut block).truncate(if name == "multi_hook" { 2 } else { 1 });
+        let event_index = usize::from(name == "multi_hook");
+        logs(&mut block).truncate(if name == "multi_hook" { 3 } else { 1 });
         if name == "slipstream" {
             logs(&mut block)[0].data[..32].fill(0);
         } else {
-            logs(&mut block)[0].data[offset] = 1;
+            logs(&mut block)[event_index].data[offset] = 1;
         }
         assert!(project(&block, |k| prior.get(k).cloned()).unwrap().events.transactions.is_empty());
     }
