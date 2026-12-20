@@ -1,6 +1,7 @@
 //! Signature dispatch and canonical ABI checks for the reviewed events.
 
 use substreams::{hex, scalar::BigInt};
+use substreams_abis::dex::pancakeswap::v3 as pancake;
 use substreams_abis::dex::uniswap::{v2, v3, v4};
 use substreams_ethereum::{abi, Event};
 use tiny_keccak::{Hasher, Keccak};
@@ -29,17 +30,26 @@ fn signed_word(word: &[u8], bytes: usize) -> bool {
     word[..32 - bytes].iter().all(|b| *b == padding)
 }
 
+// Both factories bound enabled int24 tick spacings to 1..16_384.
+fn valid_spacing(word: &[u8]) -> bool {
+    word.len() == 32 && word[..30] == [0; 30] && (1..16_384).contains(&u16::from_be_bytes([word[30], word[31]]))
+}
+
 pub fn creation(network: Network, number: u64, log: &Log) -> Option<(Vec<u8>, Pool)> {
-    let (key, a, b) = if network.slipstream(number, &log.address).is_some() {
+    let (key, a, b) = if network.pancake_v3(number, &log.address) {
+        let event = pancake::factory::events::PoolCreated::match_and_decode(log)?;
+        padded_address(&log.topics[1])?;
+        padded_address(&log.topics[2])?;
+        padded_address(&log.data[32..])?;
+        if log.topics[3].len() != 32 || event.fee >= 1_000_000 || !valid_spacing(&log.data[..32]) {
+            return None;
+        }
+        (event.pool, event.token0, event.token1)
+    } else if network.slipstream(number, &log.address).is_some() {
         let [topic, token0, token1, spacing] = log.topics.as_slice() else {
             return None;
         };
-        // CLFactory.enableTickSpacing bounds the signed int24 to 1..16_384.
-        if *topic != SLIPSTREAM_CREATED
-            || spacing.len() != 32
-            || spacing[..30] != [0; 30]
-            || !(1..16_384).contains(&u16::from_be_bytes([spacing[30], spacing[31]]))
-        {
+        if *topic != SLIPSTREAM_CREATED || !valid_spacing(spacing) {
             return None;
         }
         (
@@ -124,6 +134,18 @@ fn unsigned(in0: BigInt, in1: BigInt, out0: BigInt, out1: BigInt) -> Option<Amou
 // The V4 event also includes a final uint24 fee.
 fn canonical_state(data: &[u8]) -> bool {
     data[64..76] == [0; 12] && data[96..112] == [0; 16] && signed_word(&data[128..160], 3)
+}
+
+pub fn pancake_v3(log: &Log) -> Option<Amounts> {
+    let event = pancake::pool::events::Swap::match_and_decode(log)?;
+    padded_address(&log.topics[1])?;
+    padded_address(&log.topics[2])?;
+    // The two final uint128 protocol fees are metadata in the raw log.
+    // The signed amount deltas already describe the trade.
+    if !canonical_state(&log.data) || log.data[160..176] != [0; 16] || log.data[192..208] != [0; 16] {
+        return None;
+    }
+    signed(event.amount0, event.amount1)
 }
 
 pub fn slipstream(log: &Log) -> Option<Amounts> {

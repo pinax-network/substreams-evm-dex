@@ -239,12 +239,22 @@ fn malformed_amounts_incomplete_and_reverted_inputs() {
 }
 
 #[test]
-fn descriptor_only_adds_the_six_protocol_values() {
+fn descriptor_only_adds_the_seven_protocol_values() {
     let legacy = include_str!("../../../proto/v1/dex-swaps.proto");
-    let expected = legacy.replace("  PROTOCOL_WOOFI = 14;", &format!(
-        "  PROTOCOL_WOOFI = 14;\n  PROTOCOL_VELODROME_SLIPSTREAM = {};\n  PROTOCOL_DYORSWAP_V2 = {};\n  PROTOCOL_EULERSWAP = {};\n  PROTOCOL_ERC4626_HOOK = {};\n  PROTOCOL_AERO_SLIPSTREAM = {};\n  PROTOCOL_AERODROME_SLIPSTREAM = {};",
-        Venue::VelodromeSlipstream as i32, Venue::DyorswapV2 as i32, Venue::Eulerswap as i32, Venue::Erc4626Hook as i32, Venue::AeroSlipstream as i32, Venue::AerodromeSlipstream as i32,
-    ));
+    let extra = [
+        ("VELODROME_SLIPSTREAM", Venue::VelodromeSlipstream),
+        ("DYORSWAP_V2", Venue::DyorswapV2),
+        ("EULERSWAP", Venue::Eulerswap),
+        ("ERC4626_HOOK", Venue::Erc4626Hook),
+        ("AERO_SLIPSTREAM", Venue::AeroSlipstream),
+        ("AERODROME_SLIPSTREAM", Venue::AerodromeSlipstream),
+        ("PANCAKESWAP_V3", Venue::PancakeswapV3),
+    ]
+    .into_iter()
+    .map(|(name, venue)| format!("  PROTOCOL_{name} = {};", venue as i32))
+    .collect::<Vec<_>>()
+    .join("\n");
+    let expected = legacy.replace("  PROTOCOL_WOOFI = 14;", &format!("  PROTOCOL_WOOFI = 14;\n{extra}"));
     assert_eq!(include_str!("../proto/dex-swaps.proto"), expected);
 }
 
@@ -281,7 +291,7 @@ fn slipstream_first_code_and_attribution_are_specific_to_each_chain() {
         };
         assert_eq!(s.protocol.to_i32(), venue as i32);
         assert_eq!(Hex::encode(&s.factory), factory);
-        for other in [1, 130, 8453].into_iter().filter(|id| *id != chain) {
+        for other in [1, 56, 130, 8453].into_iter().filter(|id| *id != chain) {
             assert!(project_on(other, &init, |_, _| None).unwrap().pools.is_empty());
             // Even a buggy lookup returning a different chain's registry must
             // fail closed on the factory address.
@@ -293,9 +303,9 @@ fn slipstream_first_code_and_attribution_are_specific_to_each_chain() {
 
 #[test]
 fn unknown_chains_fail_and_unichain_hooks_and_pairs_stay_local() {
-    assert!(project_on(56, &capture("create_slipstream"), |_, _| None).is_err());
+    assert!(project_on(42161, &capture("create_slipstream"), |_, _| None).is_err());
     let prior = registry();
-    for id in [1, 8453] {
+    for id in [1, 56, 8453] {
         for name in ["create_dyor_a", "create_euler", "create_erc4626", "dyor", "euler", "multi_hook"] {
             let out = project_on(id, &capture(name), |_, key| prior.get(key).cloned()).unwrap();
             assert!(out.events.transactions.is_empty() && out.pools.is_empty());
@@ -308,6 +318,10 @@ fn captured_aero_and_aerodrome_deployments() {
     let captures: Value = serde_json::from_str(include_str!("fixtures/aero.json")).unwrap();
     let cases = captures.as_array().unwrap();
     assert_eq!(cases.len(), 4);
+    check_captured_swaps(cases);
+}
+
+fn check_captured_swaps(cases: &[Value]) {
     for case in cases {
         let id = case["chain_id"].as_u64().unwrap();
         let init = receipt(&case["create"]);
@@ -331,4 +345,103 @@ fn captured_aero_and_aerodrome_deployments() {
         assert_eq!(s.input_amount, expected["input_amount"]);
         assert_eq!(s.output_amount, expected["output_amount"]);
     }
+}
+
+fn pancake() -> Vec<Value> {
+    serde_json::from_str(include_str!("fixtures/pancake.json")).unwrap()
+}
+
+#[test]
+fn captured_pancakeswap_v3_deployments_are_height_gated_and_isolated() {
+    let cases = pancake();
+    assert_eq!(cases.len(), 3);
+    check_captured_swaps(&cases);
+    for (chain, start) in [(1, 16_950_686), (8453, 2_912_007), (56, 26_956_207)] {
+        let case = cases.iter().find(|c| c["chain_id"] == chain).unwrap();
+        let mut init = receipt(&case["create"]);
+        let mut trade = receipt(&case["swap"]);
+        init.number = start - 1;
+        assert!(project_on(chain, &init, |_, _| None).unwrap().pools.is_empty());
+        init.number = start;
+        let creation = project_on(chain, &init, |_, _| None).unwrap();
+        assert_eq!(creation.pools.len(), 1);
+        trade.number = start - 1;
+        let lookup = |id, key: &[u8]| {
+            assert_eq!(id, chain);
+            creation.pools.get(key).cloned()
+        };
+        assert!(project_on(chain, &trade, lookup).unwrap().events.transactions.is_empty());
+        trade.number = start;
+        assert_eq!(project_on(chain, &trade, lookup).unwrap().events.transactions.len(), 1);
+        assert!(project(&init, |_| None).unwrap().pools.is_empty());
+        assert!(project(&trade, |k| creation.pools.get(k).cloned()).unwrap().events.transactions.is_empty());
+        // The same factory lives on several chains. A registry keyed by both
+        // chain and pool must never return a different chain's pool.
+        for other in [1, 56, 8453].into_iter().filter(|id| *id != chain) {
+            trade.number = 80_000_000;
+            let out = project_on(other, &trade, |id, key| {
+                assert_eq!(id, other);
+                (id == creation.chain_id).then(|| creation.pools.get(key).cloned()).flatten()
+            })
+            .unwrap();
+            assert!(out.events.transactions.is_empty());
+        }
+    }
+}
+
+#[test]
+fn pancakeswap_v3_rejects_foreign_factories_and_malformed_creations() {
+    let case = &pancake()[0];
+    let chain = case["chain_id"].as_u64().unwrap();
+    for mutate in [
+        (|l: &mut Log| l.address[0] ^= 1) as fn(&mut Log),
+        |l| l.topics[1][0] = 1, // noncanonical address
+        |l| l.topics[3][0] = 1, // noncanonical fee
+        |l| l.topics[3][28..].copy_from_slice(&1_000_000u32.to_be_bytes()),
+        |l| l.data[..32].fill(0),
+        |l| l.data[28..32].copy_from_slice(&16_384u32.to_be_bytes()),
+        |l| l.data[32] = 1, // noncanonical pool
+    ] {
+        let mut block = receipt(&case["create"]);
+        mutate(&mut logs(&mut block)[0]);
+        assert!(project_on(chain, &block, |_, _| None).unwrap().pools.is_empty());
+    }
+}
+
+#[test]
+fn pancakeswap_v3_checks_all_seven_words_and_ignores_protocol_fees_in_amounts() {
+    let case = &pancake()[0];
+    let chain = case["chain_id"].as_u64().unwrap();
+    let pools = project_on(chain, &receipt(&case["create"]), |_, _| None).unwrap().pools;
+    let lookup = |_, k: &[u8]| pools.get(k).cloned();
+    let trade = receipt(&case["swap"]);
+    let expected = project_on(chain, &trade, lookup).unwrap().events;
+    let mut changed = trade.clone();
+    let data = &mut logs(&mut changed)[0].data;
+    data[176..192].fill(0xff);
+    data[208..224].fill(0xff);
+    let actual = project_on(chain, &changed, lookup).unwrap().events;
+    let original = &expected.transactions[0].logs[0];
+    let updated = &actual.transactions[0].logs[0];
+    assert_eq!(original.log, updated.log);
+    assert_ne!(original.data, updated.data);
+    for mutate in [
+        (|l: &mut Log| l.data.truncate(160)) as fn(&mut Log),
+        |l| l.data[64] = 1,  // price
+        |l| l.data[96] = 1,  // liquidity
+        |l| l.data[128] = 1, // signed tick
+        |l| l.data[160] = 1, // first uint128 fee
+        |l| l.data[192] = 1, // second uint128 fee
+        |l| l.data[..32].fill(0),
+        |l| l.data.copy_within(0..32, 32), // same sign
+        |l| l.topics[1][0] = 1,
+        |l| l.topics[2][0] = 1,
+    ] {
+        let mut malformed = trade.clone();
+        mutate(&mut logs(&mut malformed)[0]);
+        assert!(project_on(chain, &malformed, lookup).unwrap().events.transactions.is_empty());
+    }
+    let mut standard = capture("slipstream");
+    logs(&mut standard)[0].address = original.address.clone();
+    assert!(project_on(chain, &standard, lookup).unwrap().events.transactions.is_empty());
 }

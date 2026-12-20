@@ -1,4 +1,4 @@
-//! Additional, independently attributed swaps for Ethereum, Base and Unichain.
+//! Additional, independently attributed swaps for Ethereum, Base, BSC and Unichain.
 //!
 //! Read successful receipt logs in block order. Supply only the previous
 //! block's state to [`project`]. The projection includes first creations for
@@ -16,6 +16,7 @@ use std::collections::BTreeMap;
 use common::create::{CreateLog, CreateTransaction};
 pub use proto::pb::dex::{foundational_store::v1::Pool, swaps::v1 as pb};
 use substreams::errors::Error;
+use substreams_abis::dex::pancakeswap::v3 as pancake_v3;
 use substreams_abis::dex::uniswap::{v2, v3, v4};
 pub use substreams_ethereum::pb::eth::v2 as eth;
 use substreams_ethereum::Event;
@@ -36,6 +37,7 @@ pub enum Venue {
     Erc4626Hook = 18,
     AeroSlipstream = 19,
     AerodromeSlipstream = 20,
+    PancakeswapV3 = 21,
 }
 
 /// Decoded swaps and the new first-writer state of one block.
@@ -67,6 +69,7 @@ pub fn project(block: &Block, prior: impl Fn(&[u8]) -> Option<Pool>) -> Result<P
 pub fn project_on(chain_id: u64, block: &Block, prior: impl Fn(u64, &[u8]) -> Option<Pool>) -> Result<Projection, Error> {
     let network = match chain_id {
         1 => Network::Ethereum,
+        56 => Network::Bsc,
         8453 => Network::Base,
         130 => Network::Unichain,
         _ => return Err(Error::msg("unsupported venue swaps chain ID")),
@@ -122,7 +125,14 @@ fn trade(network: Network, number: u64, log: &Log, previous: Option<&Log>, user:
         }
         let amounts = decode::hook_amounts(hook, previous?, log)?;
         (hook.venue, anchor.id.to_vec(), pool, amounts)
-    } else if v3::pool::events::Swap::match_log(log) {
+    } else if network != Network::Unichain && pancake_v3::pool::events::Swap::match_log(log) {
+        let pool = lookup(&log.address)?;
+        if !network.pancake_v3(number, &pool.factory) {
+            return None;
+        }
+        let amounts = decode::pancake_v3(log)?;
+        (Venue::PancakeswapV3, log.address.clone(), pool, amounts)
+    } else if network != Network::Bsc && v3::pool::events::Swap::match_log(log) {
         let pool = lookup(&log.address)?;
         let venue = network.slipstream(number, &pool.factory)?;
         let amounts = decode::slipstream(log)?;

@@ -1,6 +1,6 @@
 [package]
 name = "dex-venue-swaps"
-description = "Opt-in Ethereum, Base and Unichain factory and hook swaps in the dex.swaps.v1 wire format"
+description = "Opt-in Ethereum, Base, BSC and Unichain factory and hook swaps in the dex.swaps.v1 wire format"
 edition = { workspace = true }
 version = "0.9.0"
 license = { workspace = true }

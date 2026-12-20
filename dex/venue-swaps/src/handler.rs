@@ -52,3 +52,13 @@ fn store_mainnet_venue_pools(block: Block, store: StoreSetIfNotExistsProto<Pool>
 fn map_mainnet_events(block: Block, store: StoreGetProto<Pool>) -> Result<pb::Events, Error> {
     events(Network::Ethereum, block, store)
 }
+
+#[substreams::handlers::store]
+fn store_bsc_venue_pools(block: Block, store: StoreSetIfNotExistsProto<Pool>) {
+    store_pools(Network::Bsc, block, store)
+}
+
+#[substreams::handlers::map]
+fn map_bsc_events(block: Block, store: StoreGetProto<Pool>) -> Result<pb::Events, Error> {
+    events(Network::Bsc, block, store)
+}

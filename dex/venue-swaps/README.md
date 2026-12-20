@@ -1,4 +1,4 @@
-# Venue swaps for Unichain, Ethereum and Base
+# Venue swaps for Unichain, Ethereum, Base and BSC
 
 Choose the package for the chain. Each emits only `Swap` rows in
 `dex.swaps.v1.Events` from successful receipt logs. Each maintains its own
@@ -7,8 +7,9 @@ first-creation store and needs neither call traces nor a hosted store.
 | Network | Chain ID | Package | Map | Store start |
 | --- | ---: | --- | --- | ---: |
 | unichain | 130 | [`dex_venue_swaps`](substreams.yaml) | `map_events` | 626,917 |
-| mainnet | 1 | [`dex_venue_swaps_mainnet`](../venue-swaps-mainnet/substreams.yaml) | `map_mainnet_events` | 26,238,245 |
-| base | 8453 | [`dex_venue_swaps_base`](../venue-swaps-base/substreams.yaml) | `map_base_events` | 13,843,704 |
+| mainnet | 1 | [`dex_venue_swaps_mainnet`](../venue-swaps-mainnet/substreams.yaml) | `map_mainnet_events` | 16,950,686 |
+| base | 8453 | [`dex_venue_swaps_base`](../venue-swaps-base/substreams.yaml) | `map_base_events` | 2,912,007 |
+| bsc | 56 | [`dex_venue_swaps_bsc`](../venue-swaps-bsc/substreams.yaml) | `map_bsc_events` | 26,956,207 |
 
 ## Reviewed deployments
 
@@ -22,6 +23,9 @@ first-creation store and needs neither call traces nor a hosted store.
 | Base | 19 | `aero_slipstream` | aero | slipstream | 52,881,649 | `0x9cb220581b91b0c83223012fe69688b92ad07a76` |
 | Base | 20 | `aerodrome_slipstream` | aerodrome | slipstream | 13,843,704 | `0x5e7bb104d84c7cb9b682aac2f3d509f5f406809a` |
 | Base | 20 | `aerodrome_slipstream` | aerodrome | slipstream | 36,953,918 | `0xade65c38cd4849adba595a4323a8c7ddfe89716a` |
+| Ethereum | 21 | `pancakeswap_v3` | pancakeswap | 3 | 16,950,686 | `0x0bfbcf9fa4f9c56b0f40a671ad40e0805a091865` |
+| Base | 21 | `pancakeswap_v3` | pancakeswap | 3 | 2,912,007 | `0x0bfbcf9fa4f9c56b0f40a671ad40e0805a091865` |
+| BSC | 21 | `pancakeswap_v3` | pancakeswap | 3 | 26,956,207 | `0x0bfbcf9fa4f9c56b0f40a671ad40e0805a091865` |
 
 The blocks mark first code for the factories and the reviewed pool's
 initialization for each hook. The project and version columns give the
@@ -32,6 +36,12 @@ corresponding dataset labels. The protobuf carries the numeric ID.
 - Slipstream uses the factory's `PoolCreated(address,address,int24,address)`
   with indexed tick spacing from 1 through 16,383. The pool emits V3-shaped
   swaps with opposite signs. Positive is input.
+- [PancakeSwap V3](https://developer.pancakeswap.finance/contracts/v3/addresses)
+  uses the same factory address on three chains. Keep their pool registries
+  separate. The V3 `PoolCreated` fee must be below 1,000,000 and tick spacing
+  must be from 1 through 16,383. Only the seven-word PancakeSwap `Swap` qualifies.
+  The positive delta is input and the negative delta is output. Both uint128
+  protocol fees remain metadata in the raw log. They do not change the amounts.
 - DYORSwap uses the factory's V2-shaped `PairCreated` and the pair's `Swap`.
   Exactly one token enters and the other leaves.
 - Both hooks use Unichain PoolManager
@@ -55,7 +65,7 @@ a pool. Repeated creations cannot change asset order or earlier swaps.
 ## Consuming the results
 
 Use [this package's descriptor](proto/dex-swaps.proto) for protocol names.
-It adds six enum values to the existing wire layout. The released Rust
+It adds seven enum values to the existing wire layout. The released Rust
 bindings preserve those values in `swap.protocol.to_i32()`. The old Token API
 `db_out` has no mapping for these IDs. Keep the two descriptors separate.
 
@@ -95,10 +105,11 @@ cargo test --locked -p dex-venue-swaps
 make -C dex/venue-swaps pack
 make -C dex/venue-swaps-mainnet pack
 make -C dex/venue-swaps-base pack
+make -C dex/venue-swaps-bsc pack
 ```
 
-The [Unichain](tests/fixtures/unichain.json) and [Aero and Aerodrome](tests/fixtures/aero.json)
-fixtures retain public block hashes,
+The [Unichain](tests/fixtures/unichain.json), [Aero and Aerodrome](tests/fixtures/aero.json)
+and [PancakeSwap V3](tests/fixtures/pancake.json) fixtures retain public block hashes,
 transaction hashes and block indices for selected creations and swaps.
 The fixtures omit unrelated logs and transaction metadata unused by the tests.
 Before expanding to another chain, verify deployed factories and activation

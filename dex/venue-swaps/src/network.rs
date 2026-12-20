@@ -9,6 +9,7 @@ use crate::{unichain, Venue};
 #[repr(u64)]
 pub(crate) enum Network {
     Ethereum = 1,
+    Bsc = 56,
     Base = 8453,
     Unichain = 130,
 }
@@ -23,9 +24,23 @@ const BASE: &[Factory] = &[
 ];
 const UNICHAIN: &[Factory] = &[(unichain::VELO_FACTORY, unichain::VELO_START, Venue::VelodromeSlipstream)];
 
+const PANCAKE_V3_FACTORY: [u8; 20] = hex!("0bfbcf9fa4f9c56b0f40a671ad40e0805a091865");
+
 impl Network {
+    pub fn pancake_v3(self, block: u64, address: &[u8]) -> bool {
+        // The same address was deployed at a different height on each chain.
+        let start = match self {
+            Self::Ethereum => 16_950_686,
+            Self::Base => 2_912_007,
+            Self::Bsc => 26_956_207,
+            Self::Unichain => return false,
+        };
+        address == PANCAKE_V3_FACTORY && block >= start
+    }
+
     pub fn slipstream(self, block: u64, address: &[u8]) -> Option<Venue> {
         let factories = match self {
+            Self::Bsc => return None,
             Self::Ethereum => ETHEREUM,
             Self::Base => BASE,
             Self::Unichain => UNICHAIN,
