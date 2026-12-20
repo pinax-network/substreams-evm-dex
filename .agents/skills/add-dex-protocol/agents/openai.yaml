@@ -1,0 +1,4 @@
+interface:
+  display_name: "Add a DEX protocol"
+  short_description: "Integrate shared ABI bindings and verify DEX swaps"
+  default_prompt: "Use $add-dex-protocol to check shared ABI coverage before extending swaps and pools for a DEX deployment."
