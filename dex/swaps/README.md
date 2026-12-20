@@ -201,7 +201,7 @@ From the repository root, with the pinned toolchain:
 
 ```sh
 make -C dex/swaps build   # dex/pools and dex/swaps WASM, with the build.mk path remaps
-make -C dex/swaps pack    # out/dex-swaps-v0.9.0.spkg
+make -C dex/swaps pack    # out/dex-swaps-v0.10.0.spkg
 ```
 
 Committed spkgs come from CI's Linux build, never a local pack.

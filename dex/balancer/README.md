@@ -71,7 +71,7 @@ From the repository root, with the pinned toolchain:
 
 ```sh
 make -C dex/balancer build   # WASM, with the build.mk path remaps
-make -C dex/balancer pack    # out/balancer-v0.9.0.spkg
+make -C dex/balancer pack    # out/balancer-v0.10.0.spkg
 ```
 
 Committed spkgs come from CI's Linux build, never a local pack.

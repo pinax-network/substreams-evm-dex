@@ -120,7 +120,7 @@ From the repository root, with the pinned toolchain:
 
 ```sh
 make -C dex/pools build   # WASM, with the build.mk path remaps
-make -C dex/pools pack    # out/dex-pools-v0.9.0.spkg
+make -C dex/pools pack    # out/dex-pools-v0.10.0.spkg
 ```
 
 Committed spkgs come from CI's Linux build, never a local pack.
