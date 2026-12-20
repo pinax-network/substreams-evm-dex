@@ -5,8 +5,8 @@ use substreams_abis::dex::uniswap::{v2, v3, v4};
 use substreams_ethereum::{abi, Event};
 use tiny_keccak::{Hasher, Keccak};
 
-use crate::unichain::{self, Hook, DYOR_FACTORY, DYOR_START, MANAGER, VELO_FACTORY, VELO_START};
-use crate::{Log, Pool, Venue};
+use crate::unichain::{self, Hook, DYOR_FACTORY, DYOR_START, MANAGER};
+use crate::{Log, Network, Pool, Venue};
 
 // These three events have no generated decoder in substreams-abis v2.0.0.
 // The tests recompute each constant from the event signature.
@@ -29,8 +29,8 @@ fn signed_word(word: &[u8], bytes: usize) -> bool {
     word[..32 - bytes].iter().all(|b| *b == padding)
 }
 
-pub fn creation(number: u64, log: &Log) -> Option<(Vec<u8>, Pool)> {
-    let (key, a, b) = if log.address == VELO_FACTORY && number >= VELO_START {
+pub fn creation(network: Network, number: u64, log: &Log) -> Option<(Vec<u8>, Pool)> {
+    let (key, a, b) = if network.slipstream(number, &log.address).is_some() {
         let [topic, token0, token1, spacing] = log.topics.as_slice() else {
             return None;
         };
@@ -47,13 +47,13 @@ pub fn creation(number: u64, log: &Log) -> Option<(Vec<u8>, Pool)> {
             padded_address(token0)?.to_vec(),
             padded_address(token1)?.to_vec(),
         )
-    } else if log.address == DYOR_FACTORY && number >= DYOR_START {
+    } else if network == Network::Unichain && log.address == DYOR_FACTORY && number >= DYOR_START {
         let event = v2::factory::events::PairCreated::match_and_decode(log)?;
         padded_address(&log.topics[1])?;
         padded_address(&log.topics[2])?;
         padded_address(&log.data[..32])?;
         (event.pair, event.token0, event.token1)
-    } else if log.address == MANAGER {
+    } else if network == Network::Unichain && log.address == MANAGER {
         let event = v4::poolmanager::events::Initialize::match_and_decode(log)?;
         let hook = unichain::hook(number, &event.id)?;
         if event.hooks != hook.address || log.topics[1].len() != 32 || log.data[96..108] != [0; 12] || !signed_word(&log.data[128..160], 3) {

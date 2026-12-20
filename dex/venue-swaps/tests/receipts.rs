@@ -1,4 +1,4 @@
-//! Selected public Unichain receipt and creation logs. Only the logs needed
+//! Selected public EVM receipt and creation logs. Only the logs needed
 //! for each case are present. Preserve their original block-wide positions.
 
 use std::collections::BTreeMap;
@@ -6,7 +6,7 @@ use std::collections::BTreeMap;
 use buffa::Message;
 use dex_venue_swaps::{
     eth::{Block, Log, TransactionReceipt, TransactionTrace, TransactionTraceStatus},
-    pb, project, Pool, Venue,
+    pb, project, project_on, Pool, Venue,
 };
 use serde_json::Value;
 use substreams::Hex;
@@ -17,7 +17,10 @@ fn bytes(v: &Value) -> Vec<u8> {
 
 fn capture(name: &str) -> Block {
     let captures: Value = serde_json::from_str(include_str!("fixtures/unichain.json")).unwrap();
-    let v = &captures[name];
+    receipt(&captures[name])
+}
+
+fn receipt(v: &Value) -> Block {
     let logs = v["logs"]
         .as_array()
         .unwrap()
@@ -236,11 +239,96 @@ fn malformed_amounts_incomplete_and_reverted_inputs() {
 }
 
 #[test]
-fn descriptor_only_adds_the_four_protocol_values() {
+fn descriptor_only_adds_the_six_protocol_values() {
     let legacy = include_str!("../../../proto/v1/dex-swaps.proto");
     let expected = legacy.replace("  PROTOCOL_WOOFI = 14;", &format!(
-        "  PROTOCOL_WOOFI = 14;\n  PROTOCOL_VELODROME_SLIPSTREAM = {};\n  PROTOCOL_DYORSWAP_V2 = {};\n  PROTOCOL_EULERSWAP = {};\n  PROTOCOL_ERC4626_HOOK = {};",
-        Venue::VelodromeSlipstream as i32, Venue::DyorswapV2 as i32, Venue::Eulerswap as i32, Venue::Erc4626Hook as i32,
+        "  PROTOCOL_WOOFI = 14;\n  PROTOCOL_VELODROME_SLIPSTREAM = {};\n  PROTOCOL_DYORSWAP_V2 = {};\n  PROTOCOL_EULERSWAP = {};\n  PROTOCOL_ERC4626_HOOK = {};\n  PROTOCOL_AERO_SLIPSTREAM = {};\n  PROTOCOL_AERODROME_SLIPSTREAM = {};",
+        Venue::VelodromeSlipstream as i32, Venue::DyorswapV2 as i32, Venue::Eulerswap as i32, Venue::Erc4626Hook as i32, Venue::AeroSlipstream as i32, Venue::AerodromeSlipstream as i32,
     ));
     assert_eq!(include_str!("../proto/dex-swaps.proto"), expected);
+}
+
+#[test]
+fn slipstream_first_code_and_attribution_are_specific_to_each_chain() {
+    // Exercise each first-code boundary with synthetic deployments of a
+    // captured pair. The identical pool address stresses registry isolation.
+    for (chain, factory, start, venue) in [
+        (1, "f4fd2e6c5b60c5b365cd1b96dd6245e6d60414c2", 26_238_245, Venue::AeroSlipstream),
+        (8453, "5e7bb104d84c7cb9b682aac2f3d509f5f406809a", 13_843_704, Venue::AerodromeSlipstream),
+        (8453, "ade65c38cd4849adba595a4323a8c7ddfe89716a", 36_953_918, Venue::AerodromeSlipstream),
+        (8453, "9cb220581b91b0c83223012fe69688b92ad07a76", 52_881_649, Venue::AeroSlipstream),
+        (130, VELO, 9_386_540, Venue::VelodromeSlipstream),
+    ] {
+        let mut init = capture("create_slipstream");
+        logs(&mut init)[0].address = Hex::decode(factory).unwrap();
+        init.number = start - 1;
+        assert!(project_on(chain, &init, |_, _| None).unwrap().pools.is_empty());
+        init.number = start;
+        let state = project_on(chain, &init, |_, _| None).unwrap();
+        assert_eq!(state.chain_id, chain);
+        assert_eq!(state.pools.len(), 1);
+        let mut trade = capture("slipstream");
+        trade.number = start - 1;
+        let lookup = |id, k: &[u8]| {
+            assert_eq!(id, chain);
+            state.pools.get(k).cloned()
+        };
+        assert!(project_on(chain, &trade, lookup).unwrap().events.transactions.is_empty());
+        trade.number = start;
+        let out = project_on(chain, &trade, lookup).unwrap();
+        let Some(pb::log::Log::Swap(s)) = &out.events.transactions[0].logs[0].log else {
+            panic!("expected swap")
+        };
+        assert_eq!(s.protocol.to_i32(), venue as i32);
+        assert_eq!(Hex::encode(&s.factory), factory);
+        for other in [1, 130, 8453].into_iter().filter(|id| *id != chain) {
+            assert!(project_on(other, &init, |_, _| None).unwrap().pools.is_empty());
+            // Even a buggy lookup returning a different chain's registry must
+            // fail closed on the factory address.
+            let wrong = project_on(other, &trade, |_, key| state.pools.get(key).cloned()).unwrap();
+            assert!(wrong.events.transactions.is_empty());
+        }
+    }
+}
+
+#[test]
+fn unknown_chains_fail_and_unichain_hooks_and_pairs_stay_local() {
+    assert!(project_on(56, &capture("create_slipstream"), |_, _| None).is_err());
+    let prior = registry();
+    for id in [1, 8453] {
+        for name in ["create_dyor_a", "create_euler", "create_erc4626", "dyor", "euler", "multi_hook"] {
+            let out = project_on(id, &capture(name), |_, key| prior.get(key).cloned()).unwrap();
+            assert!(out.events.transactions.is_empty() && out.pools.is_empty());
+        }
+    }
+}
+
+#[test]
+fn captured_aero_and_aerodrome_deployments() {
+    let captures: Value = serde_json::from_str(include_str!("fixtures/aero.json")).unwrap();
+    let cases = captures.as_array().unwrap();
+    assert_eq!(cases.len(), 4);
+    for case in cases {
+        let id = case["chain_id"].as_u64().unwrap();
+        let init = receipt(&case["create"]);
+        let trade = receipt(&case["swap"]);
+        let created = project_on(id, &init, |_, _| None).unwrap();
+        assert_eq!(created.pools.len(), 1);
+        let results = project_on(id, &trade, |_, key| created.pools.get(key).cloned()).unwrap();
+        let [tx] = results.events.transactions.as_slice() else { panic!("one tx") };
+        assert_eq!(tx.hash, trade.transaction_traces[0].hash);
+        let [log] = tx.logs.as_slice() else { panic!("one log") };
+        let raw = &trade.transaction_traces[0].receipt.logs[0];
+        assert_eq!(log.block_index, raw.block_index);
+        let Some(pb::log::Log::Swap(s)) = &log.log else { panic!("expected swap") };
+        let expected = &case["expected"];
+        assert_eq!(s.protocol.to_i32(), case["protocol"].as_i64().unwrap() as i32);
+        assert_eq!(s.factory, init.transaction_traces[0].receipt.logs[0].address);
+        assert_eq!(s.pool, raw.address);
+        assert_eq!(s.user, bytes(&expected["user"]));
+        assert_eq!(s.input_token, bytes(&expected["input_token"]));
+        assert_eq!(s.output_token, bytes(&expected["output_token"]));
+        assert_eq!(s.input_amount, expected["input_amount"]);
+        assert_eq!(s.output_amount, expected["output_amount"]);
+    }
 }

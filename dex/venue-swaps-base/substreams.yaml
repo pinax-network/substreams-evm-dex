@@ -1,0 +1,32 @@
+specVersion: v0.1.0
+package:
+  name: dex_venue_swaps_base
+  version: v0.9.0
+  url: https://github.com/pinax-network/substreams-evm-dex
+  description: |
+    Base Aero and Aerodrome Slipstream swaps. Uses an independent first-creation pool store.
+protobuf:
+  files: [dex-swaps.proto, foundational-store.proto]
+  importPaths: [../venue-swaps/proto, ../../proto/v1/dex]
+binaries:
+  default:
+    type: wasm/rust-v1
+    file: ../../target/wasm32-unknown-unknown/release/dex_venue_swaps.wasm
+modules:
+  - name: store_base_venue_pools
+    kind: store
+    initialBlock: 13843704
+    updatePolicy: set_if_not_exists
+    valueType: proto:dex.foundational_store.v1.Pool
+    inputs:
+      - source: sf.ethereum.type.v2.Block
+  - name: map_base_events
+    kind: map
+    initialBlock: 13843704
+    inputs:
+      - source: sf.ethereum.type.v2.Block
+      - store: store_base_venue_pools
+        mode: get
+    output:
+      type: proto:dex.swaps.v1.Events
+network: base

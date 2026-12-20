@@ -1,4 +1,4 @@
-//! Additional, independently attributed swaps for Unichain.
+//! Additional, independently attributed swaps for Ethereum, Base and Unichain.
 //!
 //! Read successful receipt logs in block order. Supply only the previous
 //! block's state to [`project`]. The projection includes first creations for
@@ -8,6 +8,7 @@
 mod decode;
 #[cfg(target_arch = "wasm32")]
 mod handler;
+mod network;
 mod unichain;
 
 use std::collections::BTreeMap;
@@ -20,7 +21,8 @@ pub use substreams_ethereum::pb::eth::v2 as eth;
 use substreams_ethereum::Event;
 
 use eth::{Block, Log};
-use unichain::{DYOR_FACTORY, MANAGER, VELO_FACTORY};
+use network::Network;
+use unichain::{DYOR_FACTORY, MANAGER};
 
 /// Additional values in the package's dex.swaps.v1.Protocol descriptor.
 /// The shared Rust binding retains additive values as open protobuf enums.
@@ -32,10 +34,13 @@ pub enum Venue {
     DyorswapV2 = 16,
     Eulerswap = 17,
     Erc4626Hook = 18,
+    AeroSlipstream = 19,
+    AerodromeSlipstream = 20,
 }
 
-/// Decoded swaps and the new first-writer state of one Unichain block.
+/// Decoded swaps and the new first-writer state of one block.
 pub struct Projection {
+    pub chain_id: u64,
     pub events: pb::Events,
     /// Address for factory pools, 32-byte PoolId for the single approved manager.
     pub pools: BTreeMap<Vec<u8>, Pool>,
@@ -49,17 +54,36 @@ pub struct Projection {
 ///
 /// A successful transaction has no receipt or logs are out of block order.
 pub fn project(block: &Block, prior: impl Fn(&[u8]) -> Option<Pool>) -> Result<Projection, Error> {
+    project_on(Network::Unichain as u64, block, |_, key| prior(key))
+}
+
+/// Project with an explicit EVM chain ID. The lookup's first argument and
+/// [`Projection::chain_id`] identify the registry for both reads and writes.
+/// Only use the registry built by this package for the same chain.
+///
+/// # Errors
+///
+/// An unsupported chain ID, a missing receipt or out-of-order logs.
+pub fn project_on(chain_id: u64, block: &Block, prior: impl Fn(u64, &[u8]) -> Option<Pool>) -> Result<Projection, Error> {
+    let network = match chain_id {
+        1 => Network::Ethereum,
+        8453 => Network::Base,
+        130 => Network::Unichain,
+        _ => return Err(Error::msg("unsupported venue swaps chain ID")),
+    };
     let mut pools = BTreeMap::new();
     let mut events = pb::Events::default();
     for tx in transactions(block)? {
         let mut transaction = pb::Transaction::create_transaction(tx);
         let mut previous = None;
         for log in &tx.receipt.logs {
-            if let Some((key, pool)) = decode::creation(block.number, log) {
-                if prior(&key).is_none() {
+            if let Some((key, pool)) = decode::creation(network, block.number, log) {
+                if prior(chain_id, &key).is_none() {
                     pools.entry(key).or_insert(pool);
                 }
-            } else if let Some(swap) = trade(block.number, log, previous, &tx.from, |key| pools.get(key).cloned().or_else(|| prior(key))) {
+            } else if let Some(swap) = trade(network, block.number, log, previous, &tx.from, |key| {
+                pools.get(key).cloned().or_else(|| prior(chain_id, key))
+            }) {
                 transaction.logs.push(pb::Log::create_log(log, swap.into()));
             }
             previous = Some(log);
@@ -68,7 +92,7 @@ pub fn project(block: &Block, prior: impl Fn(&[u8]) -> Option<Pool>) -> Result<P
             events.transactions.push(transaction);
         }
     }
-    Ok(Projection { events, pools })
+    Ok(Projection { chain_id, events, pools })
 }
 
 fn transactions(block: &Block) -> Result<impl Iterator<Item = &eth::TransactionTrace>, Error> {
@@ -85,8 +109,8 @@ fn transactions(block: &Block) -> Result<impl Iterator<Item = &eth::TransactionT
     Ok(block.transactions())
 }
 
-fn trade(number: u64, log: &Log, previous: Option<&Log>, user: &[u8], lookup: impl FnOnce(&[u8]) -> Option<Pool>) -> Option<pb::Swap> {
-    let (venue, key, pool, amounts) = if log.address == MANAGER {
+fn trade(network: Network, number: u64, log: &Log, previous: Option<&Log>, user: &[u8], lookup: impl FnOnce(&[u8]) -> Option<Pool>) -> Option<pb::Swap> {
+    let (venue, key, pool, amounts) = if network == Network::Unichain && log.address == MANAGER {
         let anchor = v4::poolmanager::events::Swap::match_and_decode(log)?;
         if !anchor.amount0.is_zero() || !anchor.amount1.is_zero() {
             return None;
@@ -98,14 +122,12 @@ fn trade(number: u64, log: &Log, previous: Option<&Log>, user: &[u8], lookup: im
         }
         let amounts = decode::hook_amounts(hook, previous?, log)?;
         (hook.venue, anchor.id.to_vec(), pool, amounts)
-    } else if v3::pool::events::Swap::match_log(log) && number >= unichain::VELO_START {
+    } else if v3::pool::events::Swap::match_log(log) {
         let pool = lookup(&log.address)?;
-        if pool.factory != VELO_FACTORY {
-            return None;
-        }
+        let venue = network.slipstream(number, &pool.factory)?;
         let amounts = decode::slipstream(log)?;
-        (Venue::VelodromeSlipstream, log.address.clone(), pool, amounts)
-    } else if v2::pair::events::Swap::match_log(log) && number >= unichain::DYOR_START {
+        (venue, log.address.clone(), pool, amounts)
+    } else if network == Network::Unichain && v2::pair::events::Swap::match_log(log) && number >= unichain::DYOR_START {
         let pool = lookup(&log.address)?;
         if pool.factory != DYOR_FACTORY {
             return None;
