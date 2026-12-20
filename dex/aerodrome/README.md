@@ -61,7 +61,7 @@ From the repository root, with the pinned toolchain:
 
 ```sh
 make -C dex/aerodrome build   # WASM, with the build.mk path remaps
-make -C dex/aerodrome pack    # out/aerodrome-v0.9.0.spkg
+make -C dex/aerodrome pack    # out/aerodrome-v0.10.0.spkg
 ```
 
 Committed spkgs come from CI's Linux build, never a local pack.

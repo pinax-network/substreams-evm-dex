@@ -18,19 +18,19 @@ Sibling repositories:
 
 | Package | Modules | Output |
 | --- | --- | --- |
-| [`dex/pools`](dex/pools/README.md) (`dex_pools` v0.9.0) | `store_pools`, `map_pools` | `dex.foundational_store.v1`: each pool's tokens and factory, stored first-writer-wins by pool address, and `Pools`, the pools first created in a block |
+| [`dex/pools`](dex/pools/README.md) (`dex_pools` v0.10.0) | `store_pools`, `map_pools` | `dex.foundational_store.v1`: each pool's tokens and factory, stored first-writer-wins by pool address, and `Pools`, the pools first created in a block |
 | [`dex/pool-registry`](dex/pool-registry/README.md) (`dex_pool_registry` v0.9.0) | Native library only | Bounded first-writer metadata, seed fingerprint/completeness, staged block updates and atomic undo/finality |
-| [`dex/swaps`](dex/swaps/README.md) (`dex_swaps` v0.9.0) | `map_events` (imports `dex_pools`) | `dex.swaps.v1.Events`: `Swap`, `SwapFee` and `Initialize` per transaction, for the original 14 protocols |
-| [`dex/venue-swaps`](dex/venue-swaps/README.md) (`dex_venue_swaps` v0.9.0) | `store_venue_pools`, `map_events` | Unichain swaps for Velodrome Slipstream, DYORSwap V2 and reviewed EulerSwap and ERC-4626 hooks, with a separate pool store |
+| [`dex/swaps`](dex/swaps/README.md) (`dex_swaps` v0.10.0) | `map_events` (imports `dex_pools`) | `dex.swaps.v1.Events`: `Swap`, `SwapFee` and `Initialize` per transaction, for the original 14 protocols |
+| [`dex/venue-swaps`](dex/venue-swaps/README.md) (`dex_venue_swaps` v0.10.0) | `store_venue_pools`, `map_events` | Unichain swaps for Velodrome Slipstream, DYORSwap V2 and reviewed EulerSwap and ERC-4626 hooks, with a separate pool store |
 | [`dex/venue-swaps-mainnet`](dex/venue-swaps-mainnet/README.md) | `store_mainnet_venue_pools`, `map_mainnet_events` | Ethereum Aero Slipstream and PancakeSwap V3 swaps |
 | [`dex/venue-swaps-base`](dex/venue-swaps-base/README.md) | `store_base_venue_pools`, `map_base_events` | Base Aero and Aerodrome Slipstream and PancakeSwap V3 swaps |
 | [`dex/venue-swaps-bsc`](dex/venue-swaps-bsc/README.md) | `store_bsc_venue_pools`, `map_bsc_events` | BSC PancakeSwap V3 swaps |
-| [`dex/swaps-foundational-store`](dex/swaps-foundational-store/README.md) (`dex_swaps_foundational_store` v0.9.0) | `map_events` (reads the Foundational Store `evm_dex_pool_store@v0.9.0`) | `dex.swaps.v1.Events`, as `dex/swaps`, with pools from the hosted pool store instead of `store_pools` |
-| [`evm-dex`](evm-dex/README.md) (`evm_dex` v0.9.0) | `db_out` (imports `dex_swaps`) | `DatabaseChanges` into the Token API DEX tables; the ClickHouse SQL is embedded in the package |
+| [`dex/swaps-foundational-store`](dex/swaps-foundational-store/README.md) (`dex_swaps_foundational_store` v0.10.0) | `map_events` (reads the Foundational Store `evm_dex_pool_store@v0.9.0`) | `dex.swaps.v1.Events`, as `dex/swaps`, with pools from the hosted pool store instead of `store_pools` |
+| [`evm-dex`](evm-dex/README.md) (`evm_dex` v0.10.0) | `db_out` (imports `dex_swaps`) | `DatabaseChanges` into the Token API DEX tables; the ClickHouse SQL is embedded in the package |
 | [`dex/pool-state`](dex/pool-state/README.md) (`dex_pool_state` v0.2.0) | `map_events` | `dex.pool_state.v1.BlockPoolState`: Uniswap V2 reserves and ordered V3 pool changes from Extended blocks |
-| `dex/<protocol>` (14 packages, v0.9.0) | `map_events` | every raw event of one protocol, as `<protocol>.v1.Events`: [`aerodrome`](dex/aerodrome/README.md), [`balancer`](dex/balancer/README.md), [`bancor`](dex/bancor/README.md), [`cow`](dex/cow/README.md), [`curvefi`](dex/curvefi/README.md), [`dodo`](dex/dodo/README.md), [`kyber-elastic`](dex/kyber-elastic/README.md), [`sunpump`](dex/sunpump/README.md), [`traderjoe`](dex/traderjoe/README.md), [`uniswap-v1`](dex/uniswap-v1/README.md) to [`uniswap-v4`](dex/uniswap-v4/README.md), [`woofi`](dex/woofi/README.md) |
-| [`dex/foundational-store`](dex/foundational-store/README.md) (`evm_dex_foundational_store` v0.9.0) | `map_entries` (imports 11 protocol packages) | `sf.substreams.foundational_store.model.v2.SinkEntries`: each pool's tokens and factory, first writer wins, for a foundational store |
-| [`dex/pool-store`](dex/pool-store/README.md) (`evm_dex_pool_store` v0.9.0) | `map_pool_entries` (params: the chain's trusted PoolManagers, Vaults and pool deployers) | `sf.substreams.foundational_store.model.v2.SinkEntries`: the `dex/pools` creations the block proves, in its write order, first writer wins, for a hosted Foundational Store |
+| `dex/<protocol>` (14 packages, v0.10.0) | `map_events` | every raw event of one protocol, as `<protocol>.v1.Events`: [`aerodrome`](dex/aerodrome/README.md), [`balancer`](dex/balancer/README.md), [`bancor`](dex/bancor/README.md), [`cow`](dex/cow/README.md), [`curvefi`](dex/curvefi/README.md), [`dodo`](dex/dodo/README.md), [`kyber-elastic`](dex/kyber-elastic/README.md), [`sunpump`](dex/sunpump/README.md), [`traderjoe`](dex/traderjoe/README.md), [`uniswap-v1`](dex/uniswap-v1/README.md) to [`uniswap-v4`](dex/uniswap-v4/README.md), [`woofi`](dex/woofi/README.md) |
+| [`dex/foundational-store`](dex/foundational-store/README.md) (`evm_dex_foundational_store` v0.10.0) | `map_entries` (imports 11 protocol packages) | `sf.substreams.foundational_store.model.v2.SinkEntries`: each pool's tokens and factory, first writer wins, for a foundational store |
+| [`dex/pool-store`](dex/pool-store/README.md) (`evm_dex_pool_store` v0.10.0) | `map_pool_entries` (params: the chain's trusted PoolManagers, Vaults and pool deployers) | `sf.substreams.foundational_store.model.v2.SinkEntries`: the `dex/pools` creations the block proves, in its write order, first writer wins, for a hosted Foundational Store |
 
 ```
 sf.ethereum.type.v2.Block ──▶ dex_pools:store_pools ──┐
@@ -103,11 +103,12 @@ completeness remains an explicit caller declaration.
 
 The toolchain is pinned in `rust-toolchain.toml` (Rust 1.99.0). The workspace
 is on substreams 0.8.0, substreams-ethereum 0.12.0, buffa 0.9.2 and
-substreams-abis `v2.0.0`.
+substreams-abis `v2.0.0` for the existing modules. Only the new venue packages
+use the typed readers from `substreams-abis` `v2.2.0`.
 
 ```sh
 cargo test --locked --workspace
-make -C evm-dex build schema pack   # dex/pools, dex/swaps and evm-dex WASM; out/evm-dex-v0.9.0.spkg
+make -C evm-dex build schema pack   # dex/pools, dex/swaps and evm-dex WASM; out/evm-dex-v0.10.0.spkg
 ```
 
 CI runs formatting, tests, Clippy on the host and wasm32, a wasm32 check and

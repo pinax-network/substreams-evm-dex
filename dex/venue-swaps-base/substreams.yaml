@@ -1,7 +1,7 @@
 specVersion: v0.1.0
 package:
   name: dex_venue_swaps_base
-  version: v0.9.0
+  version: v0.10.0
   url: https://github.com/pinax-network/substreams-evm-dex
   description: |
     Base Aero and Aerodrome Slipstream and PancakeSwap V3 swaps. Uses an independent first-creation pool store.

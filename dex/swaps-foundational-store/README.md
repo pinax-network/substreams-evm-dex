@@ -13,7 +13,7 @@ the source of pool metadata differs.
 ## The store
 
 `evm_dex_pool_store@v0.9.0` is the [`dex/pool-store`](../pool-store/README.md)
-entries of release v0.9.0: `evm-dex-pool-store-v0.9.0.spkg`, module
+entries of release v0.9.0: `evm-dex-pool-store-v0.10.0.spkg`, module
 `map_pool_entries`, hash `8dbee47855ead1f8a4422fc8d00d07ced98a8531`. Each value
 is a `dex.foundational_store.v1.Pool` keyed by the raw pool address (Uniswap
 V4: the 32-byte pool id), first writer wins.
@@ -26,7 +26,7 @@ store endpoint), so the store must be registered under exactly this name:
 | Store | Value |
 | --- | --- |
 | Name (the config's key) | `evm_dex_pool_store@v0.9.0` |
-| Package | `https://github.com/pinax-network/substreams-evm-dex/releases/download/v0.9.0/evm-dex-pool-store-v0.9.0.spkg` |
+| Package | `https://github.com/pinax-network/substreams-evm-dex/releases/download/v0.9.0/evm-dex-pool-store-v0.10.0.spkg` |
 | Output module | `map_pool_entries` |
 | Value type | `dex.foundational_store.v1.Pool` |
 
@@ -169,7 +169,7 @@ From the repository root, with the pinned toolchain:
 
 ```sh
 make -C dex/swaps-foundational-store build   # WASM, with the build.mk path remaps
-make -C dex/swaps-foundational-store pack    # out/dex-swaps-foundational-store-v0.9.0.spkg
+make -C dex/swaps-foundational-store pack    # out/dex-swaps-foundational-store-v0.10.0.spkg
 ```
 
 Committed spkgs come from CI's Linux build, never a local pack.
