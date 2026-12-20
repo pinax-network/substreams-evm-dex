@@ -15,13 +15,19 @@ and taking over the DEX code of `pinax-network/substreams-evm`.
   (`dex.swaps.v1`, tag `evm-dex-v0.8.0`, `9663b25`), chosen by the owner on
   2026-10-13. It was never deployed: check parity against the production
   v0.5.0 tables before the Token API switches.
-- Every package exposes plain-Rust decoding (`project(...)`) that a host
-  program such as `firehose-parquet` calls on a decoded `Block` without the
-  Substreams runtime. Handlers compile only for wasm32
+- Every package exposes a plain-Rust projection (`project(...)`) that a
+  host can call on a decoded `Block` without the Substreams runtime.
+  Fireparq uses its own native event tables. Compare both paths with
+  the same receipts. Handlers compile only for wasm32
   (`#[cfg(target_arch = "wasm32")] mod handler`). Swaps need pool metadata
   across blocks, so their projection takes a pool lookup the caller provides.
-- Contract ABIs and generated decoders come from `substreams-abis` (tag
-  `v2.0.0`); do not vendor ABI code here.
+- For protocol, pool, swap or hook additions follow
+  [Add a DEX protocol](.agents/skills/add-dex-protocol/SKILL.md).
+  Check the shared binding first. New or changed ABI layouts, generated
+  event readers and decoder tests belong in `substreams-abis` first.
+  Pin the reviewed version, then consume its typed events here. Keep
+  venue policy, pool state and normalization here. Do not vendor ABIs
+  or implement local fallback decoders.
 
 ## Provenance
 
