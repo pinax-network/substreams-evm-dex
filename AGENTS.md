@@ -20,8 +20,13 @@ and taking over the DEX code of `pinax-network/substreams-evm`.
   Substreams runtime. Handlers compile only for wasm32
   (`#[cfg(target_arch = "wasm32")] mod handler`). Swaps need pool metadata
   across blocks, so their projection takes a pool lookup the caller provides.
-- Contract ABIs and generated decoders come from `substreams-abis` (tag
-  `v2.0.0`); do not vendor ABI code here.
+- For protocol, pool, swap or hook additions follow
+  [Add a DEX protocol](.agents/skills/add-dex-protocol/SKILL.md).
+  Check the shared binding first. New or changed ABI layouts, generated
+  event readers and decoder tests belong in `substreams-abis` first.
+  Pin the reviewed version, then consume its typed events here. Keep
+  venue policy, pool state and normalization here. Do not vendor ABIs
+  or implement local fallback decoders.
 
 ## Provenance
 

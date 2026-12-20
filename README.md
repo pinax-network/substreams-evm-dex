@@ -91,6 +91,15 @@ vectors and empty factories. Prepare the whole creation batch, project swaps
 through its `PoolLookup`, then commit after downstream validation. Seed
 completeness remains an explicit caller declaration.
 
+## Adding a DEX protocol
+
+Start with the [shared ABI workflow](.agents/skills/add-dex-protocol/SKILL.md).
+Reuse the matching generated reader or add the missing binding and decoding
+tests in [substreams-abis](https://github.com/pinax-network/substreams-abis)
+first. This repository consumes typed events to identify venues, maintain
+pool metadata and normalize swaps. Include the binding revision and replay
+evidence with the protocol change.
+
 ## Build and test
 
 The toolchain is pinned in `rust-toolchain.toml` (Rust 1.99.0). The workspace
