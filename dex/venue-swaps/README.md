@@ -38,6 +38,7 @@ first-creation store and needs neither call traces nor a hosted store.
 | Unichain | 24 | `curve_crypto_ng` | curvefi | cryptoswap_ng | [31,587,493](https://uniscan.xyz/tx/0x165538ec87f2602b42cc67b7cb361f256780efb1f89f2c87e18cf22d0cba3a7b) | `0x5702bdb1ec244704e3cbbaae11a0275ae5b07499` |
 | Unichain | 24 | `curve_crypto_ng` | curvefi | cryptoswap_ng | 31,587,515 | `0xc9fe0c63af9a39402e8a5514f9c43af0322b665f` |
 | Unichain | 31 | `velodrome` | velodrome | classic | [9,385,988](https://uniscan.xyz/tx/0xa0975c6c47bb35c6c8a7a011f6dbe1dd7e12139912f7a076bfee3df202b8c17d) | `0x31832f2a97fd20664d76cc421207669b55ce4bc0` |
+| Unichain | 34 | `dyorpump` | dyorpump | 1 | [7,818,036](https://uniscan.xyz/tx/0x0d578fcb414b1dc540a1f7a78922a8cd0baf14b2902c15c5559702279e284843) | `0xfeb89bb9f7ad834c86d52985bc656cd333427ff8` |
 | Unichain | 32 | `ring_v2` | ring | 2 | [8,771,530](https://uniscan.xyz/tx/0x1e4a803eb4f2204f91ae132461b25731ee3cba01f178f7a8987ec54411255599) | `0xeee400eabfba8f60f4e6b351d8577394beb972cd` |
 | Ethereum | 19 | `aero_slipstream` | aero | slipstream | 26,238,245 | `0xf4fd2e6c5b60c5b365cd1b96dd6245e6d60414c2` |
 | Base | 19 | `aero_slipstream` | aero | slipstream | 52,881,649 | `0x9cb220581b91b0c83223012fe69688b92ad07a76` |
@@ -94,6 +95,14 @@ corresponding dataset labels. The protobuf carries the numeric ID.
   [creation](https://uniscan.xyz/tx/0xaa7368cc8384ef08810d0f6aae6adea135092f482a4c18e964aad520cd7724d5#eventlog)
   and [trade](https://uniscan.xyz/tx/0x4179d3908a2c56bef05fc3b81143263df93e45410ce8f9f0ae402489eb387642#eventlog).
   Exactly one token enters and the other leaves.
+- [DyorPump](https://unichain.blockscout.com/address/0x1713c16845aa5003adacb2e2b8de35225a507935?tab=contract)
+  also uses V2 events. The [launch registration](https://uniscan.xyz/tx/0x8e5924ba480f88c75bbe69c192b5fa2d05b00c0966a7b39529a51822233df28b#eventlog)
+  must identify one traded token as the pool. A separate DYORSwap pair for
+  the same two assets can appear earlier in that receipt. Use the
+  [executing address](https://uniscan.xyz/tx/0x1e7979481292d3b5570430e849b284e22f2c57eead63819840a133648bf03136#eventlog)
+  to select the correct factory and execution. [Seven launch receipts](tests/fixtures/unichain-dyorpump.json)
+  cover the launch token in both positions. The fixtures preserve the
+  second pair's registration as well.
 - EulerSwap and ERC-4626 pools use Unichain PoolManager
   `0x1f98400000000000000000000000000000000004`. For each `Initialize`, the
   manager, hook and PoolId must match [the reviewed deployment](src/unichain.rs).
@@ -136,11 +145,11 @@ Repeated creations cannot change asset order or earlier swaps.
 ## Consuming the results
 
 Use [this package's descriptor](proto/dex-swaps.proto) for protocol names.
-It adds nineteen enum values to the existing wire layout. The released Rust
+It adds twenty enum values to the existing wire layout. The released Rust
 bindings preserve those values in `swap.protocol.to_i32()`. The old Token API
 `db_out` has no mapping for these IDs. Keep the two descriptors separate.
 
-**Deduplicate when combining with legacy swaps.** A DYORSwap or Ring pair
+**Deduplicate when combining with legacy swaps.** A DYORSwap, DyorPump or Ring pair
 may already have a Uniswap V2 label. A host that supplies Slipstream pool
 metadata can also see V3-shaped swaps under legacy labels. Keep the venue
 row and anti-join legacy **swaps** on `(chain, block_hash, block_index)` before
@@ -209,7 +218,7 @@ word lengths, address padding and signed or unsigned integer widths before
 | Curve TwoCrypto NG | `curvefi::twocryptofactory::events::TwocryptoPoolDeployed`, `curvefi::cryptoswapng::events::TokenExchange` |
 | Curve TriCrypto NG | `curvefi::tricryptofactory::events::TricryptoPoolDeployed`, `curvefi::cryptoswapng::events::TokenExchange` |
 | Velodrome Classic | `velodrome::poolfactory::events::PoolCreated`, `velodrome::pool::events::Swap` |
-| DYORSwap V2 and Ring V2 | `uniswap::v2::factory::events::PairCreated`, `uniswap::v2::pair::events::Swap` |
+| DYORSwap V2, DyorPump and Ring V2 | `uniswap::v2::factory::events::PairCreated`, `uniswap::v2::pair::events::Swap` |
 | PoolManager | `uniswap::v4::poolmanager::events::Initialize`, `uniswap::v4::poolmanager::events::Swap` |
 | EulerSwap | `eulerswap::v1::eulerswap::events::Swap` |
 | ERC-4626 hook | `erc4626_hook::erc4626hook::events::HookSwap` |

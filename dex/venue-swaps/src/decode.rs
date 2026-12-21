@@ -45,8 +45,11 @@ pub fn creation(network: Network, number: u64, log: &Log, earlier: &[Log]) -> Op
             return None;
         }
         (event.pool, event.token0, event.token1)
-    } else if network.v2(number, &log.address).is_some() {
+    } else if let Some(venue) = network.v2(number, &log.address) {
         let event = v2::factory::events::PairCreated::match_and_decode_strict(log)?;
+        if !valid_pump(venue, &event.pair, &event.token0, &event.token1) {
+            return None;
+        }
         (event.pair, event.token0, event.token1)
     } else if network == Network::Unichain && log.address == MANAGER {
         let event = v4::poolmanager::events::Initialize::match_and_decode_strict(log)?;
@@ -111,6 +114,12 @@ pub fn pancake_v3(log: &Log) -> Option<Amounts> {
 pub fn slipstream(log: &Log) -> Option<Amounts> {
     let event = v3::pool::events::Swap::match_and_decode_strict(log)?;
     signed(event.amount0, event.amount1)
+}
+
+// A pump token trades as its own pair during launch. The same receipt can
+// also create a distinct ordinary DYORSwap pair for these exact assets.
+pub fn valid_pump(venue: Venue, pair: &[u8], token0: &[u8], token1: &[u8]) -> bool {
+    venue != Venue::DyorPump || pair == token0 || pair == token1
 }
 
 pub fn v2_pair(log: &Log) -> Option<Amounts> {

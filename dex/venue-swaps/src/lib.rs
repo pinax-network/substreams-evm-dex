@@ -50,6 +50,7 @@ pub enum Venue {
     VelodromeClassic = 31,
     RingV2 = 32,
     Goliath = 33,
+    DyorPump = 34,
 }
 
 /// Decoded swaps and the new first-writer state of one block.
@@ -181,7 +182,7 @@ fn trade(
     let [a, b] = pool.tokens.as_slice() else {
         return None;
     };
-    if user.len() != 20 || !decode::ordered(a, b) {
+    if user.len() != 20 || !decode::ordered(a, b) || !decode::valid_pump(venue, &key, a, b) {
         return None;
     }
     let (input, output) = if amounts.zero_in { (a, b) } else { (b, a) };

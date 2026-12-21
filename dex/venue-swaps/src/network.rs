@@ -33,6 +33,7 @@ impl Network {
         }
         match <[u8; 20]>::try_from(address).ok()? {
             unichain::DYOR_FACTORY if block >= unichain::DYOR_START => Some(Venue::DyorswapV2),
+            unichain::PUMP_FACTORY if block >= unichain::PUMP_START => Some(Venue::DyorPump),
             unichain::RING_FACTORY if block >= unichain::RING_START => Some(Venue::RingV2),
             _ => None,
         }

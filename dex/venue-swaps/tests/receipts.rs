@@ -347,6 +347,7 @@ fn descriptor_only_adds_the_venue_protocol_values() {
         ("VELODROME_CLASSIC", Venue::VelodromeClassic),
         ("RING_V2", Venue::RingV2),
         ("GOLIATH", Venue::Goliath),
+        ("DYORPUMP", Venue::DyorPump),
     ]
     .into_iter()
     .map(|(name, venue)| format!("  PROTOCOL_{name} = {};", venue as i32))

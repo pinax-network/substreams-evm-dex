@@ -146,3 +146,79 @@ fn classic_stable_and_volatile_pools_can_share_assets() {
     assert_eq!(s.pool, log.address);
     assert_eq!(s.input_token, bytes(&case["executions"][0]["expected"]["input_token"]));
 }
+
+fn launches() -> Vec<Value> {
+    serde_json::from_str(include_str!("fixtures/unichain-dyorpump.json")).unwrap()
+}
+
+#[test]
+fn launch_tokens_and_dyorswap_pairs_have_separate_keys_for_identical_assets() {
+    let cases = launches();
+    assert_eq!(cases.len(), 7);
+    for case in cases {
+        let init = receipt(&case["creation"]);
+        let trade = receipt(&case["trade"]);
+        let pool = bytes(&case["pool"]);
+        let expected = &case["trade"]["expected"];
+        let created = project(&init, |_| None).unwrap().pools;
+        let lookup = |key: &[u8]| created.get(key).cloned();
+        assert_eq!(created.len(), 2);
+        let ordinary = created.iter().find(|(k, _)| **k != pool).unwrap();
+        assert_eq!(created[&pool].tokens, case["assets"].as_array().unwrap().iter().map(bytes).collect::<Vec<_>>());
+        assert_eq!(ordinary.1.tokens, created[&pool].tokens);
+        assert_ne!(ordinary.1.factory, created[&pool].factory);
+        assert!(project(&trade, |_| None).unwrap().events.transactions.is_empty());
+        let projection = project(&trade, lookup).unwrap();
+        let [log] = projection.events.transactions[0].logs.as_slice() else {
+            panic!("single launch trade")
+        };
+        let Some(pb::log::Log::Swap(s)) = &log.log else { panic!("swap") };
+        assert_eq!(log.block_index, trade.transaction_traces[0].receipt.logs[0].block_index);
+        assert_eq!(s.protocol.to_i32(), 34);
+        assert_eq!(s.factory, substreams::hex!("feb89bb9f7ad834c86d52985bc656cd333427ff8"));
+        assert_eq!(s.pool, pool);
+        assert_eq!(s.user, trade.transaction_traces[0].from);
+        assert_eq!(s.input_token, bytes(&expected["input_token"]));
+        assert_eq!(s.output_token, bytes(&expected["output_token"]));
+        assert_eq!(s.input_amount, expected["input_amount"]);
+        assert_eq!(s.output_amount, expected["output_amount"]);
+        // A real second pair exists. A swap at that address must stay on DYORSwap.
+        let mut secondary = trade.clone();
+        logs(&mut secondary)[0].address = ordinary.0.clone();
+        let other = project(&secondary, lookup).unwrap();
+        let Some(pb::log::Log::Swap(other)) = &other.events.transactions[0].logs[0].log else {
+            panic!("pair swap")
+        };
+        assert_eq!(other.protocol.to_i32(), Venue::DyorswapV2 as i32);
+        assert_eq!(other.pool, *ordinary.0);
+    }
+}
+
+#[test]
+fn dyorpump_requires_its_factory_and_the_pair_to_be_one_of_its_tokens() {
+    let case = &launches()[0];
+    let mut init = receipt(&case["creation"]);
+    logs(&mut init).remove(0);
+    let mut trade = receipt(&case["trade"]);
+    let mut pools = project(&init, |_| None).unwrap().pools;
+    let lookup = |key: &[u8]| pools.get(key).cloned();
+    for chain in [1, 56, 8453] {
+        assert!(project_on(chain, &init, |_, _| None).unwrap().pools.is_empty());
+        assert!(project_on(chain, &trade, |_, k| lookup(k)).unwrap().events.transactions.is_empty());
+    }
+    init.number = 7_818_035;
+    trade.number = init.number;
+    assert!(project(&init, |_| None).unwrap().pools.is_empty());
+    assert!(project(&trade, lookup).unwrap().events.transactions.is_empty());
+    init.number += 1;
+    trade.number += 1;
+    assert_eq!(project(&init, |_| None).unwrap().pools.len(), 1);
+    assert_eq!(project(&trade, lookup).unwrap().events.transactions.len(), 1);
+    logs(&mut init)[0].address[0] ^= 1;
+    assert!(project(&init, |_| None).unwrap().pools.is_empty());
+    logs(&mut init)[0].address[0] ^= 1;
+    logs(&mut init)[0].data[31] ^= 1;
+    assert!(project(&init, |_| None).unwrap().pools.is_empty());
+    pools.values_mut().next().unwrap().tokens[1][19] ^= 1;
+    assert!(project(&trade, |k| pools.get(k).cloned()).unwrap().events.transactions.is_empty());
+}
