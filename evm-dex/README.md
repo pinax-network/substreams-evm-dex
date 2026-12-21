@@ -197,7 +197,7 @@ From the repository root, with the pinned toolchain:
 ```sh
 make -C evm-dex build    # dex/pools, dex/swaps and evm-dex WASM, one cargo build each
 make -C evm-dex schema   # clickhouse/schema.sql
-make -C evm-dex pack     # out/evm-dex-v0.10.0.spkg
+make -C evm-dex pack     # out/evm-dex-v0.11.0.spkg
 ```
 
 `substreams pack` embeds the imported packages' WASM without building it, and

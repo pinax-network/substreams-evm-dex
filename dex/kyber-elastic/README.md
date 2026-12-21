@@ -65,7 +65,7 @@ From the repository root, with the pinned toolchain:
 
 ```sh
 make -C dex/kyber-elastic build   # WASM, with the build.mk path remaps
-make -C dex/kyber-elastic pack    # out/kyber-elastic-v0.10.0.spkg
+make -C dex/kyber-elastic pack    # out/kyber-elastic-v0.11.0.spkg
 ```
 
 Committed spkgs come from CI's Linux build, never a local pack.

@@ -1,11 +1,11 @@
 specVersion: v0.1.0
 package:
   name: dex_venue_swaps
-  version: v0.10.0
+  version: v0.11.0
   url: https://github.com/pinax-network/substreams-evm-dex
   description: |
-    Unichain Velodrome Slipstream, DYORSwap V2, Curve TwoCrypto NG, EulerSwap V1 direct and managed
-    swaps, and ERC-4626 hook trades. Uses an independent first-creation pool store.
+    Unichain Velodrome Classic and Slipstream, DYORSwap V2, Ring V2, Curve TwoCrypto and TriCrypto NG,
+    EulerSwap V1 direct and managed swaps, and ERC-4626 hook trades. Uses an independent first-creation pool store.
 protobuf:
   files: [dex-swaps.proto, foundational-store.proto]
   importPaths: [./proto, ../../proto/v1/dex]

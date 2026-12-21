@@ -111,7 +111,7 @@ From the repository root, with the pinned toolchain:
 
 ```sh
 make -C dex/foundational-store build   # the eleven imported WASMs, then this one
-make -C dex/foundational-store pack    # out/evm-dex-foundational-store-v0.10.0.spkg
+make -C dex/foundational-store pack    # out/evm-dex-foundational-store-v0.11.0.spkg
 ```
 
 `pack` reads the descriptor set
