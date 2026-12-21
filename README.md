@@ -21,7 +21,7 @@ Sibling repositories:
 | [`dex/pools`](dex/pools/README.md) (`dex_pools` v0.10.0) | `store_pools`, `map_pools` | `dex.foundational_store.v1`: each pool's tokens and factory, stored first-writer-wins by pool address, and `Pools`, the pools first created in a block |
 | [`dex/pool-registry`](dex/pool-registry/README.md) (`dex_pool_registry` v0.9.0) | Native library only | Bounded first-writer metadata, seed fingerprint/completeness, staged block updates and atomic undo/finality |
 | [`dex/swaps`](dex/swaps/README.md) (`dex_swaps` v0.10.0) | `map_events` (imports `dex_pools`) | `dex.swaps.v1.Events`: `Swap`, `SwapFee` and `Initialize` per transaction, for the original 14 protocols |
-| [`dex/venue-swaps`](dex/venue-swaps/README.md) (`dex_venue_swaps` v0.10.0) | `store_venue_pools`, `map_events` | Unichain swaps for Velodrome Slipstream, DYORSwap V2 and reviewed EulerSwap and ERC-4626 hooks, with a separate pool store |
+| [`dex/venue-swaps`](dex/venue-swaps/README.md) (`dex_venue_swaps` v0.10.0) | `store_venue_pools`, `map_events` | Unichain swaps for Velodrome Slipstream, DYORSwap V2, Curve TwoCrypto NG and reviewed EulerSwap and ERC-4626 hooks, with a separate pool store |
 | [`dex/venue-swaps-mainnet`](dex/venue-swaps-mainnet/README.md) | `store_mainnet_venue_pools`, `map_mainnet_events` | Ethereum factory and vault swaps, including Aero, PancakeSwap, Metric, Algebra, Curve, Balancer, Fluid, DODO and Maverick |
 | [`dex/venue-swaps-base`](dex/venue-swaps-base/README.md) | `store_base_venue_pools`, `map_base_events` | Base Aero and Aerodrome Slipstream and PancakeSwap V3 swaps |
 | [`dex/venue-swaps-bsc`](dex/venue-swaps-bsc/README.md) | `store_bsc_venue_pools`, `map_bsc_events` | BSC PancakeSwap V3 swaps |

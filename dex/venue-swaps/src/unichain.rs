@@ -8,6 +8,8 @@ pub const VELO_FACTORY: [u8; 20] = hex!("04625b046c69577efc40e6c0bb83cdbafab5a55
 pub const VELO_START: u64 = 9_386_540;
 pub const DYOR_FACTORY: [u8; 20] = hex!("6c86ab200661512fdbd27da4bb87df15609a2806");
 pub const DYOR_START: u64 = 626_917;
+pub const TWOCRYPTO_FACTORY: [u8; 20] = hex!("c9fe0c63af9a39402e8a5514f9c43af0322b665f");
+pub const TWOCRYPTO_START: u64 = 31_587_515;
 pub const MANAGER: [u8; 20] = hex!("1f98400000000000000000000000000000000004");
 
 pub struct Hook {

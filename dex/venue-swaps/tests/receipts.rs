@@ -540,3 +540,56 @@ fn pancakeswap_v3_checks_all_seven_words_and_ignores_protocol_fees_in_amounts() 
     logs(&mut standard)[0].address = original.address.clone();
     assert!(project_on(chain, &standard, lookup).unwrap().events.transactions.is_empty());
 }
+
+#[test]
+fn unichain_twocrypto_uses_local_registration_and_preserves_both_december_trades() {
+    let samples: Value = serde_json::from_str(include_str!("fixtures/unichain-curve.json")).unwrap();
+    let mut init = receipt(&samples["twocrypto_created"]);
+    let created = project(&init, |_| None).unwrap();
+    let key = Hex::decode("3bfd9b2bc7f536cdc1179371af9d46abd1a457be").unwrap();
+    let tokens = vec![Hex::decode(USDC).unwrap(), Hex::decode("2615a94df961278dcbc41fb0a54fec5f10a693ae").unwrap()];
+    assert_eq!(created.pools.len(), 1);
+    assert_eq!(created.pools[&key].tokens, tokens);
+    let factory = &created.pools[&key].factory;
+    assert_eq!(Hex::encode(factory), "c9fe0c63af9a39402e8a5514f9c43af0322b665f");
+    for chain in [1, 56, 8453] {
+        assert!(project_on(chain, &init, |_, _| None).unwrap().pools.is_empty());
+    }
+    init.number = 31_587_514;
+    assert!(project(&init, |_| None).unwrap().pools.is_empty());
+    init.number += 1;
+    assert_eq!(project(&init, |_| None).unwrap().pools.len(), 1);
+    logs(&mut init)[0].address[0] ^= 1;
+    assert!(project(&init, |_| None).unwrap().pools.is_empty());
+    for (name, index, input, output) in [
+        ("twocrypto_swap_1", 21, "94935", "95314278059657688"),
+        ("twocrypto_swap_2", 9, "27054", "26365567276295814"),
+    ] {
+        let mut trade = receipt(&samples[name]);
+        assert!(project(&trade, |_| None).unwrap().events.transactions.is_empty());
+        for chain in [1, 56, 8453] {
+            assert!(project_on(chain, &trade, |_, k| created.pools.get(k).cloned())
+                .unwrap()
+                .events
+                .transactions
+                .is_empty());
+        }
+        let lookup = |k: &[u8]| created.pools.get(k).cloned();
+        let events = project(&trade, lookup).unwrap().events;
+        let [tx] = events.transactions.as_slice() else { panic!("one transaction") };
+        let [log] = tx.logs.as_slice() else { panic!("one trade") };
+        let Some(pb::log::Log::Swap(s)) = &log.log else { panic!("swap") };
+        assert_eq!(tx.hash, trade.transaction_traces[0].hash);
+        assert_eq!(log.block_index, index);
+        assert_eq!(s.protocol.to_i32(), Venue::CurveCryptoNg as i32);
+        assert_eq!(&s.factory, factory);
+        assert_eq!(s.pool, key);
+        assert_eq!(s.user, trade.transaction_traces[0].from);
+        assert_eq!(s.input_token, tokens[0]);
+        assert_eq!(s.input_amount, input);
+        assert_eq!(s.output_token, tokens[1]);
+        assert_eq!(s.output_amount, output);
+        trade.number = 31_587_514;
+        assert!(project(&trade, lookup).unwrap().events.transactions.is_empty());
+    }
+}

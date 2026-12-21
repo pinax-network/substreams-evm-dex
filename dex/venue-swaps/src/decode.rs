@@ -55,10 +55,8 @@ pub fn creation(network: Network, number: u64, log: &Log, earlier: &[Log]) -> Op
             return None;
         }
         (event.id.to_vec(), event.currency0, event.currency1)
-    } else if network == Network::Ethereum {
-        return crate::ethereum::creation(number, log, earlier);
     } else {
-        return None;
+        return crate::deployments::creation(network, number, log, earlier);
     };
     if key == [0; 20] || !ordered(&a, &b) {
         return None;

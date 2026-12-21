@@ -1,4 +1,4 @@
-//! Ethereum deployments with distinct registration and execution rules.
+//! Approved factory and vault deployments with venue-specific execution rules.
 //! Store the contract's asset order. Sorting breaks index-based trades.
 
 use std::collections::BTreeSet;
@@ -16,7 +16,7 @@ use substreams_abis::dex::{
 
 use crate::{
     decode::{self, Amounts},
-    pb, Log, Pool, Venue,
+    pb, unichain, Log, Network, Pool, Venue,
 };
 
 const SUPERNOVA: [u8; 20] = hex!("44b7fbd4d87149efa5347c451e74b9fd18e89c55");
@@ -40,7 +40,12 @@ const CUSTOM_DEPLOYERS: &[[u8; 20]] = &[
     hex!("44acd9579650d300ebbeac2e483b97fdcacdddc0"),
 ];
 
-pub fn deployment(number: u64, factory: &[u8]) -> Option<Venue> {
+pub fn deployment(network: Network, number: u64, factory: &[u8]) -> Option<Venue> {
+    match network {
+        Network::Unichain => return (factory == unichain::TWOCRYPTO_FACTORY && number >= unichain::TWOCRYPTO_START).then_some(Venue::CurveCryptoNg),
+        Network::Ethereum => (),
+        Network::Base | Network::Bsc => return None,
+    }
     let (start, venue) = match <[u8; 20]>::try_from(factory).ok()? {
         SUPERNOVA => (24_390_427, Venue::SupernovaAlgebra),
         ALGEBRA => (23_739_977, Venue::Algebra),
@@ -68,8 +73,8 @@ fn valid_tokens(tokens: &[Vec<u8>]) -> bool {
     tokens.iter().all(|token| address(token) && seen.insert(token))
 }
 
-pub fn creation(number: u64, log: &Log, earlier: &[Log]) -> Option<(Vec<u8>, Pool)> {
-    let venue = deployment(number, &log.address)?;
+pub fn creation(network: Network, number: u64, log: &Log, earlier: &[Log]) -> Option<(Vec<u8>, Pool)> {
+    let venue = deployment(network, number, &log.address)?;
     let (key, tokens) = match venue {
         Venue::SupernovaAlgebra => {
             let e = algebra::factory::events::CustomPool::match_and_decode_strict(log)?;
@@ -222,8 +227,13 @@ fn metric_deltas(packed: BigInt) -> Option<Amounts> {
     decode::signed(signed(high), signed(low))
 }
 
-pub fn trade(number: u64, log: &Log, user: &[u8], lookup: impl FnOnce(&[u8]) -> Option<Pool>) -> Option<pb::Swap> {
+pub fn trade(network: Network, number: u64, log: &Log, user: &[u8], lookup: impl FnOnce(&[u8]) -> Option<Pool>) -> Option<pb::Swap> {
     if user.len() != 20 {
+        return None;
+    }
+    // Unichain admits only the reviewed Curve layout on this path. Avoid
+    // any other venue's store lookups, even if its signature appears here.
+    if network == Network::Unichain && !curvefi::cryptoswapng::events::TokenExchange::match_log(log) {
         return None;
     }
     let vault_swap = (log.address == VAULT).then(|| vault::Swap::match_and_decode_strict(log)).flatten();
@@ -243,7 +253,7 @@ pub fn trade(number: u64, log: &Log, user: &[u8], lookup: impl FnOnce(&[u8]) -> 
         return None;
     };
     let pool = lookup(&key)?;
-    let venue = deployment(number, &pool.factory)?;
+    let venue = deployment(network, number, &pool.factory)?;
     let tokens = &pool.tokens;
     if !valid_tokens(tokens) {
         return None;

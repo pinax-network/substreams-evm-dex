@@ -36,7 +36,7 @@ and trade. These captures verify examples, without asserting full coverage.
 
 ## Normalization rules
 
-- Supernova requires an approved [custom deployer](../venue-swaps/src/ethereum.rs)
+- Supernova requires an approved [custom deployer](../venue-swaps/src/deployments.rs)
   and a V3 swap with opposite deltas. Each deployer was checked with
   `customPoolByPair(deployer,token0,token1)`. The separate Algebra factory
   requires a regular `Pool` and the swap with two extra fee fields. Neither

@@ -19,6 +19,7 @@ first-creation store and needs neither call traces nor a hosted store.
 | Unichain | 16 | `dyorswap_v2` | dyorswap | 2 | 626,917 | `0x6c86ab200661512fdbd27da4bb87df15609a2806` |
 | Unichain | 17 | `eulerswap` | eulerswap | 1 | 25,219,201 | `0xb5c643879006742699d1cc2581c28f177963a8a8` |
 | Unichain | 18 | `erc4626_hook` | erc4626 | hook | 44,361,746 | `0xc92338e0713a1f38d06b77976e6bdd1928734888` |
+| Unichain | 24 | `curve_crypto_ng` | curvefi | cryptoswap_ng | 31,587,515 | `0xc9fe0c63af9a39402e8a5514f9c43af0322b665f` |
 | Ethereum | 19 | `aero_slipstream` | aero | slipstream | 26,238,245 | `0xf4fd2e6c5b60c5b365cd1b96dd6245e6d60414c2` |
 | Base | 19 | `aero_slipstream` | aero | slipstream | 52,881,649 | `0x9cb220581b91b0c83223012fe69688b92ad07a76` |
 | Base | 20 | `aerodrome_slipstream` | aerodrome | slipstream | 13,843,704 | `0x5e7bb104d84c7cb9b682aac2f3d509f5f406809a` |
@@ -46,6 +47,12 @@ corresponding dataset labels. The protobuf carries the numeric ID.
   must be from 1 through 16,383. Only the seven-word PancakeSwap `Swap` qualifies.
   The positive delta is input and the negative delta is output. Both uint128
   protocol fees remain metadata in the raw log. They do not change the amounts.
+- Unichain [Curve TwoCrypto NG](https://docs.curve.finance/developer/deployments/amm)
+  uses the coin order of the approved factory's [deployment](https://uniscan.xyz/tx/0xeb1690f29d21b189c53efe570a83c1946ee68e7c06352081267d1e0bc5f1a089#eventlog).
+  The [receipt fixture](tests/fixtures/unichain-curve.json) pairs it with
+  [log 21 at block 66,920,401](https://uniscan.xyz/tx/0x46cacc5ffab9f5fe217dc523e06568c5ea55eddc9f9f923eb618c49482afd288#eventlog)
+  and [log 9 at block 66,966,175](https://uniscan.xyz/tx/0xc884891887919eed6e3c3764be241c92e43420693805dcb77e48575f49c9a544#eventlog).
+  Both use the sold and bought coin indices and executed amounts in `TokenExchange`.
 - DYORSwap uses the factory's V2-shaped `PairCreated` and the pair's `Swap`.
   Exactly one token enters and the other leaves.
 - Both hooks use Unichain PoolManager
@@ -146,6 +153,7 @@ word lengths, address padding and signed or unsigned integer widths before
 | --- | --- |
 | Slipstream | `velodrome::slipstream::clfactory::events::PoolCreated`, `uniswap::v3::pool::events::Swap` |
 | PancakeSwap V3 | `pancakeswap::v3::factory::events::PoolCreated`, `pancakeswap::v3::pool::events::Swap` |
+| Curve TwoCrypto NG | `curvefi::twocryptofactory::events::TwocryptoPoolDeployed`, `curvefi::cryptoswapng::events::TokenExchange` |
 | DYORSwap V2 | `uniswap::v2::factory::events::PairCreated`, `uniswap::v2::pair::events::Swap` |
 | PoolManager | `uniswap::v4::poolmanager::events::Initialize`, `uniswap::v4::poolmanager::events::Swap` |
 | EulerSwap | `eulerswap::v1::eulerswap::events::Swap` |

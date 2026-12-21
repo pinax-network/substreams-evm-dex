@@ -6,7 +6,7 @@
 //! the same state in its own store.
 
 mod decode;
-mod ethereum;
+mod deployments;
 #[cfg(target_arch = "wasm32")]
 mod handler;
 mod network;
@@ -142,7 +142,7 @@ fn trade(network: Network, number: u64, log: &Log, earlier: &[Log], user: &[u8],
         (Venue::PancakeswapV3, log.address.clone(), pool, amounts)
     } else if network != Network::Bsc && v3::pool::events::Swap::match_log(log) {
         let pool = lookup(&log.address)?;
-        let venue = if network == Network::Ethereum && ethereum::deployment(number, &pool.factory) == Some(Venue::SupernovaAlgebra) {
+        let venue = if deployments::deployment(network, number, &pool.factory) == Some(Venue::SupernovaAlgebra) {
             Venue::SupernovaAlgebra
         } else {
             network.slipstream(number, &pool.factory)?
@@ -156,8 +156,8 @@ fn trade(network: Network, number: u64, log: &Log, earlier: &[Log], user: &[u8],
         }
         let amounts = decode::dyorswap(log)?;
         (Venue::DyorswapV2, log.address.clone(), pool, amounts)
-    } else if network == Network::Ethereum {
-        return ethereum::trade(number, log, user, lookup);
+    } else if matches!(network, Network::Ethereum | Network::Unichain) {
+        return deployments::trade(network, number, log, user, lookup);
     } else {
         return None;
     };
