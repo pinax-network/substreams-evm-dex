@@ -17,7 +17,13 @@ first-creation store and needs neither call traces nor a hosted store.
 | --- | --- | --- | --- | --- | ---: | --- |
 | Unichain | 15 | `velodrome_slipstream` | velodrome | slipstream | 9,386,540 | `0x04625b046c69577efc40e6c0bb83cdbafab5a55f` |
 | Unichain | 16 | `dyorswap_v2` | dyorswap | 2 | 626,917 | `0x6c86ab200661512fdbd27da4bb87df15609a2806` |
-| Unichain | 17 | `eulerswap` | eulerswap | 1 | 25,219,201 | `0xb5c643879006742699d1cc2581c28f177963a8a8` |
+| Unichain | 17 | `eulerswap` | eulerswap | 1 | [19,000,629](https://uniscan.xyz/tx/0x484425ad9ade0048650a591050bda80be8d02d32748bd0b000a67e6babee1734#eventlog) | `0x38d285ec702d344467715ff1f482591b01ad68a8` |
+| Unichain | 17 | `eulerswap` | eulerswap | 1 | [21,241,544](https://uniscan.xyz/tx/0xe89c38b8eea464756423d49961a8cc1ef72587953d88f96e267180a02c08ac8f#eventlog) | `0x2ca1b22b8e3df0315d48d66ed5fa9610940f28a8` |
+| Unichain | 17 | `eulerswap` | eulerswap | 1 | [21,606,816](https://uniscan.xyz/tx/0xf3131d46cbd41df453a5531a8aed870f775d1dac22922d8d0326edad859fa666#eventlog) | `0xcebf7655e093c1264be5782fd9db80316a3168a8` |
+| Unichain | 17 | `eulerswap` | eulerswap | 1 | [21,806,594](https://uniscan.xyz/tx/0xda47118459cc81105c8b5451fdda2407bbd3ef7dbf0aadd766ed5bbf058c3464#eventlog) | `0x1bf6f391ed0d7dfede256c085f696006f3a3e8a8` |
+| Unichain | 17 | `eulerswap` | eulerswap | 1 | [22,695,311](https://uniscan.xyz/tx/0x2812aa6e54525a3a8bee001f99c6c8a38e99ea4d3fad1676d9d163b37fc38796#eventlog) | `0x5e338ebefe7ee2e1ed4f2f440f7d5ef1426aa8a8` |
+| Unichain | 17 | `eulerswap` | eulerswap | 1 | [25,219,201](https://uniscan.xyz/tx/0xe823802290145461cca891c71d4b52e43697663ff072df95d00de62a93594757#eventlog) | `0xb5c643879006742699d1cc2581c28f177963a8a8` |
+| Unichain | 17 | `eulerswap` | eulerswap | 1 | [25,321,303](https://uniscan.xyz/tx/0xdc2b4dbbde94e33637650b79085a43df96b18149d7f3f58d8f800ff0d5cf47fa#eventlog) | `0xc331febb7a5d8757081e4b2281cad935af53e8a8` |
 | Unichain | 18 | `erc4626_hook` | erc4626 | hook | 44,361,746 | `0xc92338e0713a1f38d06b77976e6bdd1928734888` |
 | Unichain | 24 | `curve_crypto_ng` | curvefi | cryptoswap_ng | 31,587,515 | `0xc9fe0c63af9a39402e8a5514f9c43af0322b665f` |
 | Ethereum | 19 | `aero_slipstream` | aero | slipstream | 26,238,245 | `0xf4fd2e6c5b60c5b365cd1b96dd6245e6d60414c2` |
@@ -31,6 +37,15 @@ first-creation store and needs neither call traces nor a hosted store.
 [Additional Ethereum deployments and receipts](../venue-swaps-mainnet/README.md)
 cover protocol IDs 22–30. Start Ethereum from the earliest Balancer factory
 when rebuilding this store. Existing legacy pool stores stay separate.
+
+The seven EulerSwap V1 pools were checked against the
+[official factory](https://github.com/euler-xyz/euler-interfaces/blob/5f9bacae91f395efeb77ef448b6d21226ef85ad0/addresses/130/EulerSwapAddresses.json)
+`0x45b146bc07c9985589b52df651310e75c6be066a`, [deployed at 18,413,401](https://uniscan.xyz/tx/0xb261f5ae4b5047a02cb2848a5ab10aa9130c5ae83207822d36574f0a9f3b68a8#eventlog).
+Each linked initialization receipt also contains that factory's `PoolDeployed`.
+For these pools the factory's reverse lookup matched at both deployment and
+the sampled trades. This evidence supports the explicit allowlist. Runtime
+admission requires PoolManager's initialization and the exact approved hook
+and pool ID. No live calls are needed.
 
 The blocks mark first code for the factories and the reviewed pool's
 initialization for each hook. The project and version columns give the
@@ -55,17 +70,24 @@ corresponding dataset labels. The protobuf carries the numeric ID.
   Both use the sold and bought coin indices and executed amounts in `TokenExchange`.
 - DYORSwap uses the factory's V2-shaped `PairCreated` and the pair's `Swap`.
   Exactly one token enters and the other leaves.
-- Both hooks use Unichain PoolManager
+- EulerSwap and ERC-4626 pools use Unichain PoolManager
   `0x1f98400000000000000000000000000000000004`. For each `Initialize`, the
   manager, hook and PoolId must match [the reviewed deployment](src/unichain.rs).
   The ordered currencies, fee, tick spacing and hook must hash to that ID.
-  Only a zero/zero manager `Swap` with a matching hook event at the immediately
-  preceding block index in the same receipt qualifies. The sender must match.
+  Managed swaps require a zero/zero manager `Swap` with a matching hook event
+  at the immediately preceding block index in the same receipt. The sender must match.
   The manager log supplies the row's block index, address, topics and data.
   The swap's factory is the manager and its pool is the 32-byte ID.
-- EulerSwap's `Swap` must pay the manager. The four input/output fields give
-  the **net amounts reported by the hook**. Gross wallet transfers can differ.
-  The final two reserves are excluded.
+- EulerSwap's managed `Swap` must pay the manager. A direct swap pays a
+  different nonzero address and keeps the EulerSwap log's own position.
+  Both paths use the same manager and pool ID. Reject a direct claim if the
+  next log at index + 1 is a zero/zero manager swap for that pool. Preserve
+  manager logs when filtering the receipt. A nonzero execution or another
+  pool's trade remains independent. Use the **net amounts reported by the
+  pool** in both paths. Exclude reserves and gross wallet transfers.
+  The [direct trade fixtures](tests/fixtures/unichain-euler.json) cover
+  15 executions in 13 successful transactions on December 19, 2026,
+  including [two swaps in one receipt](https://uniscan.xyz/tx/0x7f1455a5c9b7831a0f190180cfcfd08e2673026242394ce78aa30087f831d5a6#eventlog).
 - ERC-4626 `HookSwap` must name the pool and report nonzero opposite signs.
   The [deployed hook](https://uniscan.xyz/address/0xc92338e0713a1f38d06b77976e6bdd1928734888#code)
   emits a positive input for exact-input swaps and a negative input for

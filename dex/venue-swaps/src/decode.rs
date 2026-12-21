@@ -2,7 +2,7 @@
 
 use substreams::scalar::BigInt;
 use substreams_abis::dex::erc4626_hook::erc4626hook::events::HookSwap;
-use substreams_abis::dex::eulerswap::v1::eulerswap::events::Swap as EulerSwap;
+pub(super) use substreams_abis::dex::eulerswap::v1::eulerswap::events::Swap as EulerSwap;
 use substreams_abis::dex::pancakeswap::v3 as pancake;
 use substreams_abis::dex::uniswap::{v2, v3, v4};
 use substreams_abis::dex::velodrome::slipstream::clfactory::events::PoolCreated as SlipstreamCreated;
@@ -118,6 +118,29 @@ pub fn dyorswap(log: &Log) -> Option<Amounts> {
     unsigned(event.amount0_in, event.amount1_in, event.amount0_out, event.amount1_out)
 }
 
+// Use the net amounts in either EulerSwap execution mode. The final
+// fields are reserves. Wallet transfers can include additional fees.
+fn euler_amounts(event: EulerSwap) -> Option<Amounts> {
+    unsigned(event.amount0_in, event.amount1_in, event.amount0_out, event.amount1_out)
+}
+
+pub fn direct_euler_amounts(hook: &Hook, log: &Log, next: Option<&Log>) -> Option<Amounts> {
+    let event = EulerSwap::match_and_decode_strict(log)?;
+    if event.to == MANAGER || event.to == [0; 20] {
+        return None;
+    }
+    // A zero-delta anchor for this same pool conflicts with a direct claim.
+    // Other pools and nonzero V4 executions are independent trades.
+    if next
+        .filter(|l| l.address == MANAGER && log.block_index.checked_add(1) == Some(l.block_index))
+        .and_then(v4::poolmanager::events::Swap::match_and_decode_strict)
+        .is_some_and(|anchor| anchor.id == hook.pool && anchor.amount0.is_zero() && anchor.amount1.is_zero())
+    {
+        return None;
+    }
+    euler_amounts(event)
+}
+
 pub fn hook_amounts(hook: &Hook, earlier: &[Log], anchor_index: u32, sender: &[u8], pool: &Pool) -> Option<Amounts> {
     let (log, before_hook) = earlier.split_last()?;
     if log.address != hook.address || log.block_index.checked_add(1) != Some(anchor_index) {
@@ -129,8 +152,7 @@ pub fn hook_amounts(hook: &Hook, earlier: &[Log], anchor_index: u32, sender: &[u
             if event.sender != sender || event.to != MANAGER {
                 return None;
             }
-            // Use the net swap reported by the hook. Reserves are not trade amounts.
-            unsigned(event.amount0_in, event.amount1_in, event.amount0_out, event.amount1_out)
+            euler_amounts(event)
         }
         Venue::Erc4626Hook => {
             let event = HookSwap::match_and_decode_strict(log)?;

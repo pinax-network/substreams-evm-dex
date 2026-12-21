@@ -93,7 +93,7 @@ pub fn project_on(chain_id: u64, block: &Block, prior: impl Fn(u64, &[u8]) -> Op
                 if prior(chain_id, &key).is_none() {
                     pools.entry(key).or_insert(pool);
                 }
-            } else if let Some(swap) = trade(network, block.number, log, &logs[..i], &tx.from, |key| {
+            } else if let Some(swap) = trade(network, block.number, log, &logs[..i], logs.get(i + 1), &tx.from, |key| {
                 pools.get(key).cloned().or_else(|| prior(chain_id, key))
             }) {
                 transaction.logs.push(pb::Log::create_log(log, swap.into()));
@@ -120,7 +120,15 @@ fn transactions(block: &Block) -> Result<impl Iterator<Item = &eth::TransactionT
     Ok(block.transactions())
 }
 
-fn trade(network: Network, number: u64, log: &Log, earlier: &[Log], user: &[u8], lookup: impl FnOnce(&[u8]) -> Option<Pool>) -> Option<pb::Swap> {
+fn trade(
+    network: Network,
+    number: u64,
+    log: &Log,
+    earlier: &[Log],
+    next: Option<&Log>,
+    user: &[u8],
+    lookup: impl FnOnce(&[u8]) -> Option<Pool>,
+) -> Option<pb::Swap> {
     let (venue, key, pool, amounts) = if network == Network::Unichain && log.address == MANAGER {
         let anchor = v4::poolmanager::events::Swap::match_and_decode_strict(log)?;
         if !anchor.amount0.is_zero() || !anchor.amount1.is_zero() {
@@ -133,6 +141,14 @@ fn trade(network: Network, number: u64, log: &Log, earlier: &[Log], user: &[u8],
         }
         let amounts = decode::hook_amounts(hook, earlier, log.block_index, &anchor.sender, &pool)?;
         (hook.venue, anchor.id.to_vec(), pool, amounts)
+    } else if network == Network::Unichain && decode::EulerSwap::match_log(log) {
+        let hook = unichain::direct_euler(number, &log.address)?;
+        let amounts = decode::direct_euler_amounts(hook, log, next)?;
+        let pool = lookup(&hook.pool)?;
+        if pool.factory != MANAGER {
+            return None;
+        }
+        (hook.venue, hook.pool.to_vec(), pool, amounts)
     } else if network != Network::Unichain && pancake_v3::pool::events::Swap::match_log(log) {
         let pool = lookup(&log.address)?;
         if !network.pancake_v3(number, &pool.factory) {
