@@ -53,7 +53,7 @@ From the repository root, with the pinned toolchain:
 
 ```sh
 make -C dex/dodo build   # WASM, with the build.mk path remaps
-make -C dex/dodo pack    # out/dodo-v0.10.0.spkg
+make -C dex/dodo pack    # out/dodo-v0.11.0.spkg
 ```
 
 Committed spkgs come from CI's Linux build, never a local pack.

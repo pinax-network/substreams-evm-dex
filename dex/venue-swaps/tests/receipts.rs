@@ -1,50 +1,22 @@
 //! Selected public EVM receipt and creation logs. Only the logs needed
 //! for each case are present. Preserve their original block-wide positions.
 
+mod common;
+
+use common::{bytes, logs, receipt};
 use std::collections::BTreeMap;
 
 use buffa::Message;
 use dex_venue_swaps::{
-    eth::{Block, Log, TransactionReceipt, TransactionTrace, TransactionTraceStatus},
+    eth::{Block, Log, TransactionTraceStatus},
     pb, project, project_on, Pool, Venue,
 };
 use serde_json::Value;
 use substreams::Hex;
 
-fn bytes(v: &Value) -> Vec<u8> {
-    Hex::decode(v.as_str().unwrap()).unwrap()
-}
-
 fn capture(name: &str) -> Block {
     let captures: Value = serde_json::from_str(include_str!("fixtures/unichain.json")).unwrap();
     receipt(&captures[name])
-}
-
-fn receipt(v: &Value) -> Block {
-    let logs = v["logs"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .map(|l| Log {
-            block_index: l["block_index"].as_u64().unwrap().try_into().unwrap(),
-            address: bytes(&l["address"]),
-            topics: l["topics"].as_array().unwrap().iter().map(bytes).collect(),
-            data: bytes(&l["data"]),
-            ..Default::default()
-        })
-        .collect();
-    Block {
-        number: v["number"].as_u64().unwrap(),
-        hash: bytes(&v["hash"]),
-        transaction_traces: vec![TransactionTrace {
-            status: TransactionTraceStatus::Succeeded.into(),
-            hash: bytes(&v["tx_hash"]),
-            from: v.get("tx_from").map(bytes).unwrap_or_default(),
-            receipt: TransactionReceipt { logs, ..Default::default() }.into(),
-            ..Default::default()
-        }],
-        ..Default::default()
-    }
 }
 
 fn registry() -> BTreeMap<Vec<u8>, Pool> {
@@ -56,10 +28,6 @@ fn registry() -> BTreeMap<Vec<u8>, Pool> {
         prior.extend(out.pools);
     }
     prior
-}
-
-fn logs(block: &mut Block) -> &mut Vec<Log> {
-    &mut block.transaction_traces[0].receipt.as_option_mut().unwrap().logs
 }
 
 const USDC: &str = "078d782b760474a361dda0af3839290b0ef57ad6";
@@ -357,7 +325,7 @@ fn malformed_amounts_incomplete_and_reverted_inputs() {
 }
 
 #[test]
-fn descriptor_only_adds_the_seven_protocol_values() {
+fn descriptor_only_adds_the_venue_protocol_values() {
     let legacy = include_str!("../../../proto/v1/dex-swaps.proto");
     let extra = [
         ("VELODROME_SLIPSTREAM", Venue::VelodromeSlipstream),
@@ -367,6 +335,19 @@ fn descriptor_only_adds_the_seven_protocol_values() {
         ("AERO_SLIPSTREAM", Venue::AeroSlipstream),
         ("AERODROME_SLIPSTREAM", Venue::AerodromeSlipstream),
         ("PANCAKESWAP_V3", Venue::PancakeswapV3),
+        ("SUPERNOVA_ALGEBRA", Venue::SupernovaAlgebra),
+        ("METRIC", Venue::Metric),
+        ("CURVE_CRYPTO_NG", Venue::CurveCryptoNg),
+        ("BALANCER_V1", Venue::BalancerV1),
+        ("BALANCER_V2", Venue::BalancerV2),
+        ("FLUID", Venue::Fluid),
+        ("DODO_V2", Venue::DodoV2),
+        ("MAVERICK_V2", Venue::MaverickV2),
+        ("ALGEBRA", Venue::Algebra),
+        ("VELODROME_CLASSIC", Venue::VelodromeClassic),
+        ("RING_V2", Venue::RingV2),
+        ("GOLIATH", Venue::Goliath),
+        ("DYORPUMP", Venue::DyorPump),
     ]
     .into_iter()
     .map(|(name, venue)| format!("  PROTOCOL_{name} = {};", venue as i32))
@@ -562,4 +543,57 @@ fn pancakeswap_v3_checks_all_seven_words_and_ignores_protocol_fees_in_amounts() 
     let mut standard = capture("slipstream");
     logs(&mut standard)[0].address = original.address.clone();
     assert!(project_on(chain, &standard, lookup).unwrap().events.transactions.is_empty());
+}
+
+#[test]
+fn unichain_twocrypto_uses_local_registration_and_preserves_both_december_trades() {
+    let samples: Value = serde_json::from_str(include_str!("fixtures/unichain-curve.json")).unwrap();
+    let mut init = receipt(&samples["twocrypto_created"]);
+    let created = project(&init, |_| None).unwrap();
+    let key = Hex::decode("3bfd9b2bc7f536cdc1179371af9d46abd1a457be").unwrap();
+    let tokens = vec![Hex::decode(USDC).unwrap(), Hex::decode("2615a94df961278dcbc41fb0a54fec5f10a693ae").unwrap()];
+    assert_eq!(created.pools.len(), 1);
+    assert_eq!(created.pools[&key].tokens, tokens);
+    let factory = &created.pools[&key].factory;
+    assert_eq!(Hex::encode(factory), "c9fe0c63af9a39402e8a5514f9c43af0322b665f");
+    for chain in [1, 56, 8453] {
+        assert!(project_on(chain, &init, |_, _| None).unwrap().pools.is_empty());
+    }
+    init.number = 31_587_514;
+    assert!(project(&init, |_| None).unwrap().pools.is_empty());
+    init.number += 1;
+    assert_eq!(project(&init, |_| None).unwrap().pools.len(), 1);
+    logs(&mut init)[0].address[0] ^= 1;
+    assert!(project(&init, |_| None).unwrap().pools.is_empty());
+    for (name, index, input, output) in [
+        ("twocrypto_swap_1", 21, "94935", "95314278059657688"),
+        ("twocrypto_swap_2", 9, "27054", "26365567276295814"),
+    ] {
+        let mut trade = receipt(&samples[name]);
+        assert!(project(&trade, |_| None).unwrap().events.transactions.is_empty());
+        for chain in [1, 56, 8453] {
+            assert!(project_on(chain, &trade, |_, k| created.pools.get(k).cloned())
+                .unwrap()
+                .events
+                .transactions
+                .is_empty());
+        }
+        let lookup = |k: &[u8]| created.pools.get(k).cloned();
+        let events = project(&trade, lookup).unwrap().events;
+        let [tx] = events.transactions.as_slice() else { panic!("one transaction") };
+        let [log] = tx.logs.as_slice() else { panic!("one trade") };
+        let Some(pb::log::Log::Swap(s)) = &log.log else { panic!("swap") };
+        assert_eq!(tx.hash, trade.transaction_traces[0].hash);
+        assert_eq!(log.block_index, index);
+        assert_eq!(s.protocol.to_i32(), Venue::CurveCryptoNg as i32);
+        assert_eq!(&s.factory, factory);
+        assert_eq!(s.pool, key);
+        assert_eq!(s.user, trade.transaction_traces[0].from);
+        assert_eq!(s.input_token, tokens[0]);
+        assert_eq!(s.input_amount, input);
+        assert_eq!(s.output_token, tokens[1]);
+        assert_eq!(s.output_amount, output);
+        trade.number = 31_587_514;
+        assert!(project(&trade, lookup).unwrap().events.transactions.is_empty());
+    }
 }

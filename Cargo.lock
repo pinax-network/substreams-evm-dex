@@ -333,7 +333,7 @@ dependencies = [
  "proto",
  "serde_json",
  "substreams",
- "substreams-abis 2.2.0",
+ "substreams-abis 2.3.0",
  "substreams-ethereum",
  "tiny-keccak",
 ]
@@ -897,8 +897,8 @@ dependencies = [
 
 [[package]]
 name = "substreams-abis"
-version = "2.2.0"
-source = "git+https://github.com/pinax-network/substreams-abis.git?tag=v2.2.0#b19a37817277ca6ee61ce36af604f58ad99f3689"
+version = "2.3.0"
+source = "git+https://github.com/pinax-network/substreams-abis.git?rev=b2eba7ef2f4f18a22f7b1aa39269f0ba1a66db50#b2eba7ef2f4f18a22f7b1aa39269f0ba1a66db50"
 dependencies = [
  "ethabi",
  "num-bigint",

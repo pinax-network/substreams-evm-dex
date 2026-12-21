@@ -2,7 +2,7 @@
 
 use substreams::scalar::BigInt;
 use substreams_abis::dex::erc4626_hook::erc4626hook::events::HookSwap;
-use substreams_abis::dex::eulerswap::v1::eulerswap::events::Swap as EulerSwap;
+pub(super) use substreams_abis::dex::eulerswap::v1::eulerswap::events::Swap as EulerSwap;
 use substreams_abis::dex::pancakeswap::v3 as pancake;
 use substreams_abis::dex::uniswap::{v2, v3, v4};
 use substreams_abis::dex::velodrome::slipstream::clfactory::events::PoolCreated as SlipstreamCreated;
@@ -10,7 +10,7 @@ use substreams_abis::standard::erc20::events::Transfer;
 use substreams_ethereum::abi;
 use tiny_keccak::{Hasher, Keccak};
 
-use crate::unichain::{self, Hook, DYOR_FACTORY, DYOR_START, MANAGER};
+use crate::unichain::{self, Hook, MANAGER};
 use crate::{Log, Network, Pool, Venue};
 
 pub fn ordered(a: &[u8], b: &[u8]) -> bool {
@@ -32,7 +32,7 @@ fn pool_id(event: &v4::poolmanager::events::Initialize) -> [u8; 32] {
     id
 }
 
-pub fn creation(network: Network, number: u64, log: &Log) -> Option<(Vec<u8>, Pool)> {
+pub fn creation(network: Network, number: u64, log: &Log, earlier: &[Log]) -> Option<(Vec<u8>, Pool)> {
     let (key, a, b) = if network.pancake_v3(number, &log.address) {
         let event = pancake::factory::events::PoolCreated::match_and_decode_strict(log)?;
         if event.fee >= 1_000_000 || !(1..16_384).contains(&event.tick_spacing) {
@@ -45,8 +45,11 @@ pub fn creation(network: Network, number: u64, log: &Log) -> Option<(Vec<u8>, Po
             return None;
         }
         (event.pool, event.token0, event.token1)
-    } else if network == Network::Unichain && log.address == DYOR_FACTORY && number >= DYOR_START {
+    } else if let Some(venue) = network.v2(number, &log.address) {
         let event = v2::factory::events::PairCreated::match_and_decode_strict(log)?;
+        if !valid_pump(venue, &event.pair, &event.token0, &event.token1) {
+            return None;
+        }
         (event.pair, event.token0, event.token1)
     } else if network == Network::Unichain && log.address == MANAGER {
         let event = v4::poolmanager::events::Initialize::match_and_decode_strict(log)?;
@@ -56,7 +59,7 @@ pub fn creation(network: Network, number: u64, log: &Log) -> Option<(Vec<u8>, Po
         }
         (event.id.to_vec(), event.currency0, event.currency1)
     } else {
-        return None;
+        return crate::deployments::creation(network, number, log, earlier);
     };
     if key == [0; 20] || !ordered(&a, &b) {
         return None;
@@ -76,7 +79,7 @@ pub struct Amounts {
     pub output: String,
 }
 
-fn signed(a: BigInt, b: BigInt) -> Option<Amounts> {
+pub fn signed(a: BigInt, b: BigInt) -> Option<Amounts> {
     let (zero_in, input, output) = match (a > 0 && b < 0, b > 0 && a < 0) {
         (true, false) => (true, a, b.absolute()),
         (false, true) => (false, b, a.absolute()),
@@ -89,7 +92,7 @@ fn signed(a: BigInt, b: BigInt) -> Option<Amounts> {
     })
 }
 
-fn unsigned(in0: BigInt, in1: BigInt, out0: BigInt, out1: BigInt) -> Option<Amounts> {
+pub(super) fn unsigned(in0: BigInt, in1: BigInt, out0: BigInt, out1: BigInt) -> Option<Amounts> {
     let (zero_in, input, output) = match (in0.is_zero(), in1.is_zero(), out0.is_zero(), out1.is_zero()) {
         (false, true, true, false) => (true, in0, out1),
         (true, false, false, true) => (false, in1, out0),
@@ -113,9 +116,38 @@ pub fn slipstream(log: &Log) -> Option<Amounts> {
     signed(event.amount0, event.amount1)
 }
 
-pub fn dyorswap(log: &Log) -> Option<Amounts> {
+// A pump token trades as its own pair during launch. The same receipt can
+// also create a distinct ordinary DYORSwap pair for these exact assets.
+pub fn valid_pump(venue: Venue, pair: &[u8], token0: &[u8], token1: &[u8]) -> bool {
+    venue != Venue::DyorPump || pair == token0 || pair == token1
+}
+
+pub fn v2_pair(log: &Log) -> Option<Amounts> {
     let event = v2::pair::events::Swap::match_and_decode_strict(log)?;
     unsigned(event.amount0_in, event.amount1_in, event.amount0_out, event.amount1_out)
+}
+
+// Use the net amounts in either EulerSwap execution mode. The final
+// fields are reserves. Wallet transfers can include additional fees.
+fn euler_amounts(event: EulerSwap) -> Option<Amounts> {
+    unsigned(event.amount0_in, event.amount1_in, event.amount0_out, event.amount1_out)
+}
+
+pub fn direct_euler_amounts(hook: &Hook, log: &Log, next: Option<&Log>) -> Option<Amounts> {
+    let event = EulerSwap::match_and_decode_strict(log)?;
+    if event.to == MANAGER || event.to == [0; 20] {
+        return None;
+    }
+    // A zero-delta anchor for this same pool conflicts with a direct claim.
+    // Other pools and nonzero V4 executions are independent trades.
+    if next
+        .filter(|l| l.address == MANAGER && log.block_index.checked_add(1) == Some(l.block_index))
+        .and_then(v4::poolmanager::events::Swap::match_and_decode_strict)
+        .is_some_and(|anchor| anchor.id == hook.pool && anchor.amount0.is_zero() && anchor.amount1.is_zero())
+    {
+        return None;
+    }
+    euler_amounts(event)
 }
 
 pub fn hook_amounts(hook: &Hook, earlier: &[Log], anchor_index: u32, sender: &[u8], pool: &Pool) -> Option<Amounts> {
@@ -129,8 +161,7 @@ pub fn hook_amounts(hook: &Hook, earlier: &[Log], anchor_index: u32, sender: &[u
             if event.sender != sender || event.to != MANAGER {
                 return None;
             }
-            // Use the net swap reported by the hook. Reserves are not trade amounts.
-            unsigned(event.amount0_in, event.amount1_in, event.amount0_out, event.amount1_out)
+            euler_amounts(event)
         }
         Venue::Erc4626Hook => {
             let event = HookSwap::match_and_decode_strict(log)?;

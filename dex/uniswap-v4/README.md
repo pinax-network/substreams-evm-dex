@@ -61,7 +61,7 @@ From the repository root, with the pinned toolchain:
 
 ```sh
 make -C dex/uniswap-v4 build   # WASM, with the build.mk path remaps
-make -C dex/uniswap-v4 pack    # out/uniswap-v4-v0.10.0.spkg
+make -C dex/uniswap-v4 pack    # out/uniswap-v4-v0.11.0.spkg
 ```
 
 Committed spkgs come from CI's Linux build, never a local pack.

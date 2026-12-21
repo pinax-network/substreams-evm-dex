@@ -1,10 +1,11 @@
 specVersion: v0.1.0
 package:
   name: dex_venue_swaps_mainnet
-  version: v0.10.0
+  version: v0.11.0
   url: https://github.com/pinax-network/substreams-evm-dex
   description: |
-    Ethereum Aero Slipstream and PancakeSwap V3 swaps. Uses an independent first-creation pool store.
+    Ethereum pool swaps from approved deployments of Aero Slipstream, PancakeSwap V3, Supernova, Algebra, Metric,
+    Curve Crypto NG, Balancer V1/V2, Fluid, DODO V2 and Maverick V2. Includes Goliath route executions under a separate ID.
 protobuf:
   files: [dex-swaps.proto, foundational-store.proto]
   importPaths: [../venue-swaps/proto, ../../proto/v1/dex]
@@ -15,14 +16,14 @@ binaries:
 modules:
   - name: store_mainnet_venue_pools
     kind: store
-    initialBlock: 16950686
+    initialBlock: 9562480
     updatePolicy: set_if_not_exists
     valueType: proto:dex.foundational_store.v1.Pool
     inputs:
       - source: sf.ethereum.type.v2.Block
   - name: map_mainnet_events
     kind: map
-    initialBlock: 16950686
+    initialBlock: 9562480
     inputs:
       - source: sf.ethereum.type.v2.Block
       - store: store_mainnet_venue_pools

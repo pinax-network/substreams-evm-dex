@@ -27,6 +27,18 @@ const UNICHAIN: &[Factory] = &[(unichain::VELO_FACTORY, unichain::VELO_START, Ve
 const PANCAKE_V3_FACTORY: [u8; 20] = hex!("0bfbcf9fa4f9c56b0f40a671ad40e0805a091865");
 
 impl Network {
+    pub fn v2(self, block: u64, address: &[u8]) -> Option<Venue> {
+        if self != Self::Unichain {
+            return None;
+        }
+        match <[u8; 20]>::try_from(address).ok()? {
+            unichain::DYOR_FACTORY if block >= unichain::DYOR_START => Some(Venue::DyorswapV2),
+            unichain::PUMP_FACTORY if block >= unichain::PUMP_START => Some(Venue::DyorPump),
+            unichain::RING_FACTORY if block >= unichain::RING_START => Some(Venue::RingV2),
+            _ => None,
+        }
+    }
+
     pub fn pancake_v3(self, block: u64, address: &[u8]) -> bool {
         // The same address was deployed at a different height on each chain.
         let start = match self {
