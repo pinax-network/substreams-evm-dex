@@ -1,7 +1,8 @@
 # Ethereum venue swaps
 
 `map_mainnet_events` emits one row per accepted execution at its original log
-index. The transaction origin is the user. The independent
+index. Goliath records the event sender as the user. Other Ethereum venues
+record the transaction origin. The independent
 `store_mainnet_venue_pools` now starts at **9,562,480**, the first eligible
 Balancer V1 factory block. Rebuild this store from that height for historical
 coverage, including pools created before the previous start of 16,950,686.
@@ -33,6 +34,17 @@ and trade. These captures verify examples, without asserting full coverage.
 | 28 | DODO V2 DVM | 11,704,651 | [`0x72d220ce168c4f361dd4dee5d826a01ad8598f6c`](https://etherscan.io/address/0x72d220ce168c4f361dd4dee5d826a01ad8598f6c#code) | [23,103,703 / 221](https://etherscan.io/tx/0x09b7b7c0927d02a7eabc31f642bde62b53b67dc9f803a34ceb559aac7465becc#eventlog) | [26,660,708 / 1056](https://etherscan.io/tx/0x7dd9507b49ee9d833cfd074ccb8cdf8d8bb7165d4d4564deb491703f3a5f4857#eventlog) |
 | 29 | Maverick V2 | 20,027,237 | [`0x0a7e848aca42d879ef06507fca0e7b33a0a63c1e`](https://etherscan.io/address/0x0a7e848aca42d879ef06507fca0e7b33a0a63c1e#code) | [20,866,972 / 14](https://etherscan.io/tx/0x0677efae4ff025dbdd72cd2f8144d8e8f45fca5d5045e2e9f939ef9b0e37f3e4#eventlog) | [26,660,684 / 1883](https://etherscan.io/tx/0x3257d6640cbec9846099373dc62f3ea47dd08a12da43c0ff3e63520f29f2c0d5#eventlog) |
 | 30 | Algebra | 23,739,977 | [`0xfb8ed3485efa29a0e4bed93351dd51b59fc4b0f0`](https://etherscan.io/address/0xfb8ed3485efa29a0e4bed93351dd51b59fc4b0f0#code) | [23,740,567 / 304](https://etherscan.io/tx/0x2e8b27d2eac986234d8a0de08928b2bbbb7d9946ca965f70bfadb4b952fbe79b#eventlog) | [26,660,865 / 774](https://etherscan.io/tx/0xe057bf9cb23ca937ce5e73fd22fba8214e7acff1754fa9356e4a81933e49549a#eventlog) |
+
+## Goliath routes
+
+ID 33 records executions from the [Goliath venue](https://etherscan.io/address/0x4367985a63063fc970b009c6e599e9225181f551#code)
+on Ethereum, starting at [block 26,122,996](https://etherscan.io/tx/0xc37129fb0e40437f476db0e5765c4cce2cf04a2946ce2306e011177518b8f38b).
+In the [sample transaction](https://etherscan.io/tx/0xca85f2f84457b08c2df7945a8407405d28ea9d067412095c8e2a3cbe8f16492d#eventlog),
+logs 2544 and 2545 show the WETH and USDC transfers. The reader keeps the
+venue's `Swapped` at 2546. It skips a different emitter at 2549 with the same
+signature. Both `factory` and `pool` carry the approved emitter address.
+A pair can use different vaults. There is no pool registration, so exclude
+ID 33 from pool-level volume. See the [receipt fixture](../venue-swaps/tests/fixtures/ethereum-goliath.json).
 
 ## Normalization rules
 
@@ -70,7 +82,7 @@ and trade. These captures verify examples, without asserting full coverage.
 ## Shared readers
 
 The following generated modules sit under
-[`substreams_abis::dex`](https://github.com/pinax-network/substreams-abis/tree/d102840109a3caeb5658248c9e6f04bc0f99b024/src/dex).
+[`substreams_abis::dex`](https://github.com/pinax-network/substreams-abis/tree/b2eba7ef2f4f18a22f7b1aa39269f0ba1a66db50/src/dex).
 Each event uses `match_and_decode_strict` before venue checks.
 
 | Family | Creation module | Execution module |
@@ -84,3 +96,4 @@ Each event uses `match_and_decode_strict` before venue checks.
 | Fluid | `fluid::factory` | `fluid::dex` |
 | DODO V2 | `dodo::v2::{dppfactory,dspfactory,dvmfactory}` | `dodo::v2::pool` |
 | Maverick V2 | `maverick::v2::factory` | `maverick::v2::pool` |
+| Goliath route | None | `propamm::ipropamm` |

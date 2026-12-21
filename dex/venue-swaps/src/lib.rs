@@ -23,7 +23,7 @@ pub use substreams_ethereum::pb::eth::v2 as eth;
 
 use eth::{Block, Log};
 use network::Network;
-use unichain::{DYOR_FACTORY, MANAGER};
+use unichain::MANAGER;
 
 /// Additional values in the package's dex.swaps.v1.Protocol descriptor.
 /// The shared Rust binding retains additive values as open protobuf enums.
@@ -47,6 +47,9 @@ pub enum Venue {
     DodoV2 = 28,
     MaverickV2 = 29,
     Algebra = 30,
+    VelodromeClassic = 31,
+    RingV2 = 32,
+    Goliath = 33,
 }
 
 /// Decoded swaps and the new first-writer state of one block.
@@ -167,11 +170,9 @@ fn trade(
         (venue, log.address.clone(), pool, amounts)
     } else if network == Network::Unichain && v2::pair::events::Swap::match_log(log) && number >= unichain::DYOR_START {
         let pool = lookup(&log.address)?;
-        if pool.factory != DYOR_FACTORY {
-            return None;
-        }
-        let amounts = decode::dyorswap(log)?;
-        (Venue::DyorswapV2, log.address.clone(), pool, amounts)
+        let venue = network.v2(number, &pool.factory)?;
+        let amounts = decode::v2_pair(log)?;
+        (venue, log.address.clone(), pool, amounts)
     } else if matches!(network, Network::Ethereum | Network::Unichain) {
         return deployments::trade(network, number, log, user, lookup);
     } else {

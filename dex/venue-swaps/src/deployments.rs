@@ -11,7 +11,7 @@ use substreams_abis::dex::{
     dodo::v2 as dodo,
     fluid,
     maverick::v2 as maverick,
-    metric,
+    metric, propamm, velodrome,
 };
 
 use crate::{
@@ -31,6 +31,7 @@ const DPP: [u8; 20] = hex!("5336ede8f971339f6c0e304c66ba16f1296a2fbe");
 const DSP: [u8; 20] = hex!("6fddb76c93299d985f4d3fc7ac468f9a168577a4");
 const DVM: [u8; 20] = hex!("72d220ce168c4f361dd4dee5d826a01ad8598f6c");
 const MAVERICK: [u8; 20] = hex!("0a7e848aca42d879ef06507fca0e7b33a0a63c1e");
+const GOLIATH: [u8; 20] = hex!("4367985a63063fc970b009c6e599e9225181f551");
 
 // Each customPoolByPair result depends on the deployer as well as the pair.
 const CUSTOM_DEPLOYERS: &[[u8; 20]] = &[
@@ -42,7 +43,14 @@ const CUSTOM_DEPLOYERS: &[[u8; 20]] = &[
 
 pub fn deployment(network: Network, number: u64, factory: &[u8]) -> Option<Venue> {
     match network {
-        Network::Unichain => return (factory == unichain::TWOCRYPTO_FACTORY && number >= unichain::TWOCRYPTO_START).then_some(Venue::CurveCryptoNg),
+        Network::Unichain => {
+            return match <[u8; 20]>::try_from(factory).ok()? {
+                unichain::TWOCRYPTO_FACTORY if number >= unichain::TWOCRYPTO_START => Some(Venue::CurveCryptoNg),
+                unichain::TRICRYPTO_FACTORY if number >= unichain::TRICRYPTO_START => Some(Venue::CurveCryptoNg),
+                unichain::CLASSIC_FACTORY if number >= unichain::CLASSIC_START => Some(Venue::VelodromeClassic),
+                _ => None,
+            };
+        }
         Network::Ethereum => (),
         Network::Base | Network::Bsc => return None,
     }
@@ -97,7 +105,15 @@ pub fn creation(network: Network, number: u64, log: &Log, earlier: &[Log]) -> Op
             }
             (e.pool_address, vec![e.token0, e.token1])
         }
-        Venue::CurveCryptoNg if log.address == TRICRYPTO => {
+        Venue::VelodromeClassic => {
+            let e = velodrome::poolfactory::events::PoolCreated::match_and_decode_strict(log)?;
+            if !decode::ordered(&e.token0, &e.token1) {
+                return None;
+            }
+            // Stable and volatile pools for the same pair have separate addresses.
+            (e.pool, vec![e.token0, e.token1])
+        }
+        Venue::CurveCryptoNg if log.address == TRICRYPTO || log.address == unichain::TRICRYPTO_FACTORY => {
             let e = curvefi::tricryptofactory::events::TricryptoPoolDeployed::match_and_decode_strict(log)?;
             (e.pool, Vec::from(e.coins))
         }
@@ -180,6 +196,19 @@ struct Legs {
 }
 
 impl Legs {
+    fn swap(self, venue: Venue, factory: Vec<u8>, pool: Vec<u8>, user: Vec<u8>) -> pb::Swap {
+        pb::Swap {
+            protocol: (venue as i32).into(),
+            factory,
+            pool,
+            user,
+            input_token: self.input,
+            input_amount: self.amount_in,
+            output_token: self.output,
+            output_amount: self.amount_out,
+        }
+    }
+
     fn explicit(input: Vec<u8>, output: Vec<u8>, amount_in: BigInt, amount_out: BigInt) -> Option<Self> {
         if input == output || !address(&input) || !address(&output) || amount_in <= 0 || amount_out <= 0 {
             return None;
@@ -231,16 +260,24 @@ pub fn trade(network: Network, number: u64, log: &Log, user: &[u8], lookup: impl
     if user.len() != 20 {
         return None;
     }
-    // Unichain admits only the reviewed Curve layout on this path. Avoid
-    // any other venue's store lookups, even if its signature appears here.
-    if network == Network::Unichain && !curvefi::cryptoswapng::events::TokenExchange::match_log(log) {
+    // A route can use different vaults for the same pair. The emitter identifies
+    // the venue in both address fields. ID 33 is excluded from pool volume.
+    if network == Network::Ethereum && number >= 26_122_996 && log.address == GOLIATH {
+        let e = propamm::ipropamm::events::Swapped::match_and_decode_strict(log)?;
+        let legs = Legs::explicit(e.token_in, e.token_out, e.amount_in, e.amount_out)?;
+        return Some(legs.swap(Venue::Goliath, log.address.clone(), log.address.clone(), e.sender));
+    }
+    let classic = network == Network::Unichain && velodrome::pool::events::Swap::match_log(log);
+    // Avoid unrelated store reads on Unichain.
+    if network == Network::Unichain && !classic && !curvefi::cryptoswapng::events::TokenExchange::match_log(log) {
         return None;
     }
     let vault_swap = (log.address == VAULT).then(|| vault::Swap::match_and_decode_strict(log)).flatten();
     let key = if let Some(e) = &vault_swap {
         e.pool_id.to_vec()
     } else if address(&log.address)
-        && (algebra::pool::events::Swap::match_log(log)
+        && (classic
+            || algebra::pool::events::Swap::match_log(log)
             || metric::pool::events::Swap::match_log(log)
             || curvefi::cryptoswapng::events::TokenExchange::match_log(log)
             || balancer_v1::bpool::events::LogSwap::match_log(log)
@@ -258,7 +295,19 @@ pub fn trade(network: Network, number: u64, log: &Log, user: &[u8], lookup: impl
     if !valid_tokens(tokens) {
         return None;
     }
+    let mut event_user = None;
     let legs = match venue {
+        Venue::VelodromeClassic => {
+            let e = velodrome::pool::events::Swap::match_and_decode_strict(log)?;
+            let [a, b] = tokens.as_slice() else {
+                return None;
+            };
+            if !decode::ordered(a, b) {
+                return None;
+            }
+            event_user = Some(e.sender);
+            Legs::pair(tokens, decode::unsigned(e.amount0_in, e.amount1_in, e.amount0_out, e.amount1_out)?)?
+        }
         Venue::Algebra => {
             let e = algebra::pool::events::Swap::match_and_decode_strict(log)?;
             Legs::pair(tokens, decode::signed(e.amount0, e.amount1)?)?
@@ -298,14 +347,5 @@ pub fn trade(network: Network, number: u64, log: &Log, user: &[u8], lookup: impl
     if venue != Venue::BalancerV1 && (!tokens.contains(&legs.input) || !tokens.contains(&legs.output)) {
         return None;
     }
-    Some(pb::Swap {
-        protocol: (venue as i32).into(),
-        factory: pool.factory,
-        pool: key,
-        user: user.to_vec(),
-        input_token: legs.input,
-        input_amount: legs.amount_in,
-        output_token: legs.output,
-        output_amount: legs.amount_out,
-    })
+    Some(legs.swap(venue, pool.factory, key, event_user.unwrap_or_else(|| user.to_vec())))
 }

@@ -17,7 +17,19 @@ fn captures() -> Value {
 
 #[test]
 fn direct_euler_replays_all_fifteen_net_swaps_from_seven_verified_initializations() {
-    let cases = captures();
+    replay(&captures(), 7, 13, 15);
+}
+
+fn additional() -> Value {
+    serde_json::from_str(include_str!("fixtures/unichain-euler-extra.json")).unwrap()
+}
+
+#[test]
+fn ten_more_euler_initializations_resolve_forty_four_direct_and_two_manager_swaps() {
+    replay(&additional(), 10, 40, 46);
+}
+
+fn replay(cases: &Value, pools: usize, transactions: usize, swaps: usize) {
     let mut prior = BTreeMap::new();
     for sample in cases["creations"].as_array().unwrap() {
         let mut init = receipt(sample);
@@ -31,9 +43,9 @@ fn direct_euler_replays_all_fifteen_net_swaps_from_seven_verified_initialization
         logs(&mut init)[0].topics[1][31] ^= 1;
         assert!(project(&init, |_| None).unwrap().pools.is_empty());
     }
-    assert_eq!(prior.len(), 7);
+    assert_eq!(prior.len(), pools);
     let trades = cases["trades"].as_array().unwrap();
-    assert_eq!(trades.len(), 13);
+    assert_eq!(trades.len(), transactions);
     let mut count = 0;
     for sample in trades {
         let trade = receipt(sample);
@@ -72,7 +84,7 @@ fn direct_euler_replays_all_fifteen_net_swaps_from_seven_verified_initialization
             count += 1;
         }
     }
-    assert_eq!(count, 15);
+    assert_eq!(count, swaps);
 }
 
 #[test]
@@ -136,4 +148,29 @@ fn euler_manager_and_direct_legs_are_exclusive_but_independent_swaps_survive() {
         };
         assert_eq!(direct.block_index, 21);
     }
+}
+
+#[test]
+fn manager_only_euler_rejects_a_direct_payment_even_at_a_registered_pool() {
+    let cases = additional();
+    let sample = cases["trades"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|tx| tx["logs"][1]["address"] == format!("0x{MANAGER}"))
+        .unwrap();
+    let mut block = receipt(sample);
+    let pool_id = &logs(&mut block)[1].topics[1];
+    let init = cases["creations"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|r| bytes(&r["logs"][0]["topics"][1]) == *pool_id)
+        .unwrap();
+    let prior = project(&receipt(init), |_| None).unwrap().pools;
+    let lookup = |key: &[u8]| prior.get(key).cloned();
+    assert_eq!(project(&block, lookup).unwrap().events.transactions.len(), 1);
+    logs(&mut block).truncate(1);
+    logs(&mut block)[0].topics[2][31] ^= 1;
+    assert!(project(&block, lookup).unwrap().events.transactions.is_empty());
 }

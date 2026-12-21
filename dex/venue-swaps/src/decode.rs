@@ -10,7 +10,7 @@ use substreams_abis::standard::erc20::events::Transfer;
 use substreams_ethereum::abi;
 use tiny_keccak::{Hasher, Keccak};
 
-use crate::unichain::{self, Hook, DYOR_FACTORY, DYOR_START, MANAGER};
+use crate::unichain::{self, Hook, MANAGER};
 use crate::{Log, Network, Pool, Venue};
 
 pub fn ordered(a: &[u8], b: &[u8]) -> bool {
@@ -45,7 +45,7 @@ pub fn creation(network: Network, number: u64, log: &Log, earlier: &[Log]) -> Op
             return None;
         }
         (event.pool, event.token0, event.token1)
-    } else if network == Network::Unichain && log.address == DYOR_FACTORY && number >= DYOR_START {
+    } else if network.v2(number, &log.address).is_some() {
         let event = v2::factory::events::PairCreated::match_and_decode_strict(log)?;
         (event.pair, event.token0, event.token1)
     } else if network == Network::Unichain && log.address == MANAGER {
@@ -89,7 +89,7 @@ pub fn signed(a: BigInt, b: BigInt) -> Option<Amounts> {
     })
 }
 
-fn unsigned(in0: BigInt, in1: BigInt, out0: BigInt, out1: BigInt) -> Option<Amounts> {
+pub(super) fn unsigned(in0: BigInt, in1: BigInt, out0: BigInt, out1: BigInt) -> Option<Amounts> {
     let (zero_in, input, output) = match (in0.is_zero(), in1.is_zero(), out0.is_zero(), out1.is_zero()) {
         (false, true, true, false) => (true, in0, out1),
         (true, false, false, true) => (false, in1, out0),
@@ -113,7 +113,7 @@ pub fn slipstream(log: &Log) -> Option<Amounts> {
     signed(event.amount0, event.amount1)
 }
 
-pub fn dyorswap(log: &Log) -> Option<Amounts> {
+pub fn v2_pair(log: &Log) -> Option<Amounts> {
     let event = v2::pair::events::Swap::match_and_decode_strict(log)?;
     unsigned(event.amount0_in, event.amount1_in, event.amount0_out, event.amount1_out)
 }

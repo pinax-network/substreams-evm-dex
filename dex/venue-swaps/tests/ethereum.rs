@@ -274,3 +274,46 @@ fn maverick_uses_executed_amounts_in_either_exact_mode() {
     assert_eq!(one(&actual).input_amount, one(&expected).input_amount);
     assert_eq!(one(&actual).output_amount, one(&expected).output_amount);
 }
+
+#[test]
+fn goliath_route_requires_the_reviewed_emitter_and_never_registers_a_pool() {
+    let case: Value = serde_json::from_str(include_str!("fixtures/ethereum-goliath.json")).unwrap();
+    let mut block = receipt(&case);
+    let projection = project_on(1, &block, |_, _| panic!("a route has no pool lookup")).unwrap();
+    assert!(projection.pools.is_empty());
+    let s = one(&projection.events);
+    let tx = &projection.events.transactions[0];
+    // A different emitter uses the same layout at 2549 in this receipt.
+    assert_eq!(tx.logs[0].block_index, 2546);
+    assert_eq!(s.protocol.to_i32(), 33);
+    assert_eq!(s.factory, tx.logs[0].address);
+    assert_eq!(s.pool, s.factory);
+    assert_eq!(tx.from, block.transaction_traces[0].from);
+    assert_eq!(s.user, substreams::hex!("a245f2b9165a2f90cfba0ee52f80eb0a3f2a4328"));
+    assert_eq!(s.input_token, substreams::hex!("c02aaa39b223fe8d0a0e5c4f27ead9083c756cc2"));
+    assert_eq!(s.output_token, substreams::hex!("a0b86991c6218b36c1d19d4a2e9eb0ce3606eb48"));
+    assert_eq!(s.input_amount, "850741160645822720");
+    assert_eq!(s.output_amount, "1222187563");
+    for chain in [56, 130, 8453] {
+        assert!(project_on(chain, &block, |_, _| None).unwrap().events.transactions.is_empty());
+    }
+    block.number = 26_122_995;
+    assert!(fresh(&block).events.transactions.is_empty());
+    block.number += 1;
+    assert_eq!(fresh(&block).events.transactions.len(), 1);
+    for mutate in [
+        (|l: &mut dex_venue_swaps::eth::Log| l.address[0] ^= 1) as fn(&mut dex_venue_swaps::eth::Log),
+        |l| l.data[..32].fill(0),
+        |l| l.data[32..64].fill(0),
+        |l| l.topics[3] = l.topics[2].clone(),
+        |l| l.topics[2].fill(0),
+        |l| l.topics[3].fill(0),
+        |l| l.data.truncate(64),
+    ] {
+        let mut invalid = block.clone();
+        mutate(&mut logs(&mut invalid)[2]);
+        assert!(fresh(&invalid).events.transactions.is_empty());
+    }
+    block.transaction_traces[0].status = TransactionTraceStatus::Failed.into();
+    assert!(fresh(&block).events.transactions.is_empty());
+}
