@@ -7,7 +7,7 @@ first-creation store and needs neither call traces nor a hosted store.
 | Network | Chain ID | Package | Map | Store start |
 | --- | ---: | --- | --- | ---: |
 | unichain | 130 | [`dex_venue_swaps`](substreams.yaml) | `map_events` | 626,917 |
-| mainnet | 1 | [`dex_venue_swaps_mainnet`](../venue-swaps-mainnet/substreams.yaml) | `map_mainnet_events` | 16,950,686 |
+| mainnet | 1 | [`dex_venue_swaps_mainnet`](../venue-swaps-mainnet/substreams.yaml) | `map_mainnet_events` | 9,562,480 |
 | base | 8453 | [`dex_venue_swaps_base`](../venue-swaps-base/substreams.yaml) | `map_base_events` | 2,912,007 |
 | bsc | 56 | [`dex_venue_swaps_bsc`](../venue-swaps-bsc/substreams.yaml) | `map_bsc_events` | 26,956,207 |
 
@@ -26,6 +26,10 @@ first-creation store and needs neither call traces nor a hosted store.
 | Ethereum | 21 | `pancakeswap_v3` | pancakeswap | 3 | 16,950,686 | `0x0bfbcf9fa4f9c56b0f40a671ad40e0805a091865` |
 | Base | 21 | `pancakeswap_v3` | pancakeswap | 3 | 2,912,007 | `0x0bfbcf9fa4f9c56b0f40a671ad40e0805a091865` |
 | BSC | 21 | `pancakeswap_v3` | pancakeswap | 3 | 26,956,207 | `0x0bfbcf9fa4f9c56b0f40a671ad40e0805a091865` |
+
+[Additional Ethereum deployments and receipts](../venue-swaps-mainnet/README.md)
+cover protocol IDs 22–30. Start Ethereum from the earliest Balancer factory
+when rebuilding this store. Existing legacy pool stores stay separate.
 
 The blocks mark first code for the factories and the reviewed pool's
 initialization for each hook. The project and version columns give the
@@ -74,7 +78,7 @@ a pool. Repeated creations cannot change asset order or earlier swaps.
 ## Consuming the results
 
 Use [this package's descriptor](proto/dex-swaps.proto) for protocol names.
-It adds seven enum values to the existing wire layout. The released Rust
+It adds sixteen enum values to the existing wire layout. The released Rust
 bindings preserve those values in `swap.protocol.to_i32()`. The old Token API
 `db_out` has no mapping for these IDs. Keep the two descriptors separate.
 
@@ -130,7 +134,9 @@ receipts, and check exclusions and overlaps there.
 
 ## Shared ABI readers
 
-The venue packages use [substreams-abis v2.2.0](https://github.com/pinax-network/substreams-abis/tree/v2.2.0/src/dex).
+The venue packages use [substreams-abis at d102840](https://github.com/pinax-network/substreams-abis/tree/d102840109a3caeb5658248c9e6f04bc0f99b024/src/dex).
+See the [Ethereum reader list](../venue-swaps-mainnet/README.md#shared-readers)
+for the additional registration and swap events.
 The older packages retain the workspace pin to preserve their released module
 hashes. All venue events use `match_and_decode_strict` to check the signature,
 word lengths, address padding and signed or unsigned integer widths before

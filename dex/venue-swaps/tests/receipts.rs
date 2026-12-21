@@ -1,50 +1,22 @@
 //! Selected public EVM receipt and creation logs. Only the logs needed
 //! for each case are present. Preserve their original block-wide positions.
 
+mod common;
+
+use common::{bytes, logs, receipt};
 use std::collections::BTreeMap;
 
 use buffa::Message;
 use dex_venue_swaps::{
-    eth::{Block, Log, TransactionReceipt, TransactionTrace, TransactionTraceStatus},
+    eth::{Block, Log, TransactionTraceStatus},
     pb, project, project_on, Pool, Venue,
 };
 use serde_json::Value;
 use substreams::Hex;
 
-fn bytes(v: &Value) -> Vec<u8> {
-    Hex::decode(v.as_str().unwrap()).unwrap()
-}
-
 fn capture(name: &str) -> Block {
     let captures: Value = serde_json::from_str(include_str!("fixtures/unichain.json")).unwrap();
     receipt(&captures[name])
-}
-
-fn receipt(v: &Value) -> Block {
-    let logs = v["logs"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .map(|l| Log {
-            block_index: l["block_index"].as_u64().unwrap().try_into().unwrap(),
-            address: bytes(&l["address"]),
-            topics: l["topics"].as_array().unwrap().iter().map(bytes).collect(),
-            data: bytes(&l["data"]),
-            ..Default::default()
-        })
-        .collect();
-    Block {
-        number: v["number"].as_u64().unwrap(),
-        hash: bytes(&v["hash"]),
-        transaction_traces: vec![TransactionTrace {
-            status: TransactionTraceStatus::Succeeded.into(),
-            hash: bytes(&v["tx_hash"]),
-            from: v.get("tx_from").map(bytes).unwrap_or_default(),
-            receipt: TransactionReceipt { logs, ..Default::default() }.into(),
-            ..Default::default()
-        }],
-        ..Default::default()
-    }
 }
 
 fn registry() -> BTreeMap<Vec<u8>, Pool> {
@@ -56,10 +28,6 @@ fn registry() -> BTreeMap<Vec<u8>, Pool> {
         prior.extend(out.pools);
     }
     prior
-}
-
-fn logs(block: &mut Block) -> &mut Vec<Log> {
-    &mut block.transaction_traces[0].receipt.as_option_mut().unwrap().logs
 }
 
 const USDC: &str = "078d782b760474a361dda0af3839290b0ef57ad6";
@@ -357,7 +325,7 @@ fn malformed_amounts_incomplete_and_reverted_inputs() {
 }
 
 #[test]
-fn descriptor_only_adds_the_seven_protocol_values() {
+fn descriptor_only_adds_the_venue_protocol_values() {
     let legacy = include_str!("../../../proto/v1/dex-swaps.proto");
     let extra = [
         ("VELODROME_SLIPSTREAM", Venue::VelodromeSlipstream),
@@ -367,6 +335,15 @@ fn descriptor_only_adds_the_seven_protocol_values() {
         ("AERO_SLIPSTREAM", Venue::AeroSlipstream),
         ("AERODROME_SLIPSTREAM", Venue::AerodromeSlipstream),
         ("PANCAKESWAP_V3", Venue::PancakeswapV3),
+        ("SUPERNOVA_ALGEBRA", Venue::SupernovaAlgebra),
+        ("METRIC", Venue::Metric),
+        ("CURVE_CRYPTO_NG", Venue::CurveCryptoNg),
+        ("BALANCER_V1", Venue::BalancerV1),
+        ("BALANCER_V2", Venue::BalancerV2),
+        ("FLUID", Venue::Fluid),
+        ("DODO_V2", Venue::DodoV2),
+        ("MAVERICK_V2", Venue::MaverickV2),
+        ("ALGEBRA", Venue::Algebra),
     ]
     .into_iter()
     .map(|(name, venue)| format!("  PROTOCOL_{name} = {};", venue as i32))

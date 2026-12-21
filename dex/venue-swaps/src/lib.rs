@@ -6,6 +6,7 @@
 //! the same state in its own store.
 
 mod decode;
+mod ethereum;
 #[cfg(target_arch = "wasm32")]
 mod handler;
 mod network;
@@ -37,13 +38,22 @@ pub enum Venue {
     AeroSlipstream = 19,
     AerodromeSlipstream = 20,
     PancakeswapV3 = 21,
+    SupernovaAlgebra = 22,
+    Metric = 23,
+    CurveCryptoNg = 24,
+    BalancerV1 = 25,
+    BalancerV2 = 26,
+    Fluid = 27,
+    DodoV2 = 28,
+    MaverickV2 = 29,
+    Algebra = 30,
 }
 
 /// Decoded swaps and the new first-writer state of one block.
 pub struct Projection {
     pub chain_id: u64,
     pub events: pb::Events,
-    /// Address for factory pools, 32-byte PoolId for the single approved manager.
+    /// Address for factory pools, full 32-byte ID for manager and vault pools.
     pub pools: BTreeMap<Vec<u8>, Pool>,
 }
 
@@ -79,7 +89,7 @@ pub fn project_on(chain_id: u64, block: &Block, prior: impl Fn(u64, &[u8]) -> Op
         let mut transaction = pb::Transaction::create_transaction(tx);
         let logs = &tx.receipt.logs;
         for (i, log) in logs.iter().enumerate() {
-            if let Some((key, pool)) = decode::creation(network, block.number, log) {
+            if let Some((key, pool)) = decode::creation(network, block.number, log, &logs[..i]) {
                 if prior(chain_id, &key).is_none() {
                     pools.entry(key).or_insert(pool);
                 }
@@ -132,7 +142,11 @@ fn trade(network: Network, number: u64, log: &Log, earlier: &[Log], user: &[u8],
         (Venue::PancakeswapV3, log.address.clone(), pool, amounts)
     } else if network != Network::Bsc && v3::pool::events::Swap::match_log(log) {
         let pool = lookup(&log.address)?;
-        let venue = network.slipstream(number, &pool.factory)?;
+        let venue = if network == Network::Ethereum && ethereum::deployment(number, &pool.factory) == Some(Venue::SupernovaAlgebra) {
+            Venue::SupernovaAlgebra
+        } else {
+            network.slipstream(number, &pool.factory)?
+        };
         let amounts = decode::slipstream(log)?;
         (venue, log.address.clone(), pool, amounts)
     } else if network == Network::Unichain && v2::pair::events::Swap::match_log(log) && number >= unichain::DYOR_START {
@@ -142,6 +156,8 @@ fn trade(network: Network, number: u64, log: &Log, earlier: &[Log], user: &[u8],
         }
         let amounts = decode::dyorswap(log)?;
         (Venue::DyorswapV2, log.address.clone(), pool, amounts)
+    } else if network == Network::Ethereum {
+        return ethereum::trade(number, log, user, lookup);
     } else {
         return None;
     };

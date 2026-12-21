@@ -898,7 +898,7 @@ dependencies = [
 [[package]]
 name = "substreams-abis"
 version = "2.2.0"
-source = "git+https://github.com/pinax-network/substreams-abis.git?tag=v2.2.0#b19a37817277ca6ee61ce36af604f58ad99f3689"
+source = "git+https://github.com/pinax-network/substreams-abis.git?rev=d102840109a3caeb5658248c9e6f04bc0f99b024#d102840109a3caeb5658248c9e6f04bc0f99b024"
 dependencies = [
  "ethabi",
  "num-bigint",

@@ -32,7 +32,7 @@ fn pool_id(event: &v4::poolmanager::events::Initialize) -> [u8; 32] {
     id
 }
 
-pub fn creation(network: Network, number: u64, log: &Log) -> Option<(Vec<u8>, Pool)> {
+pub fn creation(network: Network, number: u64, log: &Log, earlier: &[Log]) -> Option<(Vec<u8>, Pool)> {
     let (key, a, b) = if network.pancake_v3(number, &log.address) {
         let event = pancake::factory::events::PoolCreated::match_and_decode_strict(log)?;
         if event.fee >= 1_000_000 || !(1..16_384).contains(&event.tick_spacing) {
@@ -55,6 +55,8 @@ pub fn creation(network: Network, number: u64, log: &Log) -> Option<(Vec<u8>, Po
             return None;
         }
         (event.id.to_vec(), event.currency0, event.currency1)
+    } else if network == Network::Ethereum {
+        return crate::ethereum::creation(number, log, earlier);
     } else {
         return None;
     };
@@ -76,7 +78,7 @@ pub struct Amounts {
     pub output: String,
 }
 
-fn signed(a: BigInt, b: BigInt) -> Option<Amounts> {
+pub fn signed(a: BigInt, b: BigInt) -> Option<Amounts> {
     let (zero_in, input, output) = match (a > 0 && b < 0, b > 0 && a < 0) {
         (true, false) => (true, a, b.absolute()),
         (false, true) => (false, b, a.absolute()),

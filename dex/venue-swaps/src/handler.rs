@@ -8,8 +8,9 @@ use crate::{decode, eth::Block, pb, project_on, transactions, Network, Pool};
 
 fn store_pools(network: Network, block: Block, store: StoreSetIfNotExistsProto<Pool>) {
     for tx in transactions(&block).unwrap_or_else(|e| panic!("{e}")) {
-        for log in &tx.receipt.logs {
-            if let Some((key, pool)) = decode::creation(network, block.number, log) {
+        let logs = &tx.receipt.logs;
+        for (i, log) in logs.iter().enumerate() {
+            if let Some((key, pool)) = decode::creation(network, block.number, log, &logs[..i]) {
                 store.set_if_not_exists(log.ordinal, format!("{}:{}", network as u64, Hex(key)), &pool);
             }
         }
