@@ -46,9 +46,12 @@ Elastic, SunPump (Tron), TraderJoe, Uniswap V1, V2, V3 and V4, and WOOFi.
 WOOFi, which have no pools. [`dex/swaps`](dex/swaps/README.md#protocols)
 lists the events read for each protocol.
 
-The optional [venue packages](dex/venue-swaps/README.md) extend the wire
-enum with IDs 15–21. When combining outputs, prefer these venue-specific swaps
-at matching block log positions to avoid double counting.
+The optional [venue packages](dex/venue-swaps/README.md) add IDs 15–34 in
+their [own descriptor](dex/venue-swaps/proto/dex-swaps.proto). When
+[combining outputs](dex/venue-swaps/README.md#consuming-the-results), prefer
+the venue swap at each `(chain, block_hash, block_index)`. Exclude route
+totals such as [Goliath](dex/venue-swaps-mainnet/README.md#goliath-routes)
+from pool volume.
 
 ## ClickHouse tables (`evm-dex`)
 
