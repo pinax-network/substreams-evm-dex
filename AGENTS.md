@@ -25,7 +25,9 @@ and taking over the DEX code of `pinax-network/substreams-evm`.
   [Add a DEX protocol](.agents/skills/add-dex-protocol/SKILL.md).
   Check the shared binding first. New or changed ABI layouts, generated
   event readers and decoder tests belong in `substreams-abis` first.
-  Pin the reviewed version, then consume its typed events here. Keep
+  Pin the reviewed revision in [the venue crate](dex/venue-swaps/Cargo.toml)
+  and use its shared `match_and_decode_strict` readers. Preserve the
+  workspace dependency for the released modules. Keep
   venue policy, pool state and normalization here. Do not vendor ABIs
   or implement local fallback decoders.
 
